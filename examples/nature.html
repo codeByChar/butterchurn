@@ -10,6 +10,11 @@
     html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe6e3; }
     canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    /* Natural style: the original file, shown by the browser itself at full quality. */
+    #media { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
+    body.natural #media { display: block; }
+    #panel, #now { z-index: 2; }
+    body.natural canvas { visibility: hidden; }
 
     #panel { position: fixed; top: 16px; left: 16px; width: 340px; max-height: calc(100% - 32px);
       overflow: auto; padding: 16px; border-radius: 14px; background: rgba(8, 12, 14, 0.72);
@@ -91,18 +96,21 @@
     <div id="meter"><div id="meterFill"></div></div>
     <div id="autoOut"></div>
 
-    <h2>Your own video (optional)</h2>
+    <h2>Your own video or image (optional)</h2>
     <div class="row">
       <label class="file">Use a video…
         <input id="videoFile" type="file" accept="video/*">
       </label>
-      <button id="videoStop" disabled>Remove video</button>
+      <label class="file">Use an image…
+        <input id="imageFile" type="file" accept="image/*">
+      </label>
+      <button id="videoStop" disabled>Remove</button>
     </div>
     <div class="row" style="margin-top:6px">
       <span>Effect</span>
       <select id="videoStyle"><option value="auto">Changing with the music</option></select>
     </div>
-    <p class="hint" style="margin-top:4px">Your footage goes through MilkDrop-style effects driven by the music: echoes, smoke, neon, ripples… <b>→</b> skips to the next effect. The video stays on your computer.</p>
+    <p class="hint" style="margin-top:4px">Effects driven by the music: echoes, smoke, neon, ripples, kaleidoscope… <b>Natural</b> shows your file untouched, in full quality. <b>→</b> skips to the next effect. Files stay on your computer.</p>
 
     <h2>Lyrics or theme (optional)</h2>
     <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or a few words about the song (e.g. 'angry breakup song', 'quiet song about rain'). Without lyrics, scenes follow the music's energy."></textarea>
@@ -117,7 +125,7 @@
 
     <h2>What to show</h2>
     <label class="opt"><input type="radio" name="mode" value="auto" checked> Nature scenes, following the music &amp; lyrics</label>
-    <label class="opt"><input type="radio" name="mode" value="video" id="videoMode" disabled> My video, moving with the music</label>
+    <label class="opt"><input type="radio" name="mode" value="video" id="videoMode" disabled> My video or image, with effects</label>
     <label class="opt"><input type="radio" name="mode" value="nature"> Nature scenes, drifting between them</label>
     <label class="opt"><input type="radio" name="mode" value="favourites"> My favourites (nature + presets I loved)</label>
     <label class="opt"><input type="radio" name="mode" value="explore"> Explore MilkDrop presets (love or hide them)</label>
@@ -155,7 +163,9 @@
     const BLEND = 5; // seconds of cross-fade between scenes
     const $ = (id) => document.getElementById(id);
     const canvas = $("canvas");
-    const sceneLabel = (key) => `${scenes[key].kind === "video" ? "🎞" : "🌿"} ${scenes[key].name}`;
+    const sceneLabel = (key) => scenes[key].kind === "video"
+      ? (mediaIsImage ? "🖼 Your image" : "🎞 Your video")
+      : `🌿 ${scenes[key].name}`;
     const natureKeys = Object.keys(scenes).filter((k) => scenes[k].kind !== "video");
     const natureNames = natureKeys.map(sceneLabel);
 
@@ -209,7 +219,10 @@
           Math.abs(current.intensity - intensity) < 0.2) return;
       const name = style ? `${sceneLabel(key)} · ${videoStyles[style].name}` : sceneLabel(key);
       current = { name, scene: key, intensity, style };
-      visualizer.loadPreset(buildPreset(key, { intensity, videoAspect, style: style || undefined }), blend);
+      // Natural: show the original video/image directly, at full quality, untouched.
+      const natural = key === "video" && style === "natural";
+      document.body.classList.toggle("natural", natural);
+      if (!natural) visualizer.loadPreset(buildPreset(key, { intensity, videoAspect, style: style || undefined }), blend);
       lastSwitch = performance.now();
       updateNow();
     }
@@ -218,6 +231,7 @@
       if (key) { showScene(key, 1, blend); return; }
       if (!pack[name] || (current && current.name === name)) return;
       current = { name };
+      document.body.classList.remove("natural");
       visualizer.loadPreset(pack[name], blend);
       lastSwitch = performance.now();
       updateNow();
@@ -555,7 +569,8 @@
     }, 1000);
 
     // ---- Your own video ------------------------------------------------------
-    let videoEl = null;
+    let videoEl = null; // a <video> or an <img>
+    let mediaIsImage = false;
     let videoAspect = 16 / 9;
     // "Changing with the music" goes through the effect styles (Natural only when picked).
     const autoStyles = Object.keys(videoStyles).filter((k) => k !== "natural");
@@ -567,38 +582,59 @@
     }
     $("videoStyle").onchange = () => { if (videoEl && mode() === "video") tick(); };
 
+    function useMedia(el, aspect, isImage) {
+      if (videoEl) dropMedia();
+      videoAspect = aspect || 16 / 9;
+      if (!visualizer) start();
+      visualizer.setVideoTexture("video", el);
+      el.id = "media";
+      document.body.appendChild(el); // shown directly (full quality) in the Natural style
+      videoEl = el;
+      mediaIsImage = isImage;
+      $("videoMode").disabled = false;
+      $("videoMode").checked = true;
+      $("videoStop").disabled = false;
+      // An image looks best as a kaleidoscope; a video starts by going through the effects.
+      if (isImage) $("videoStyle").value = "kaleido";
+      current = null;
+      tick();
+    }
+    function dropMedia() {
+      visualizer.removeVideoTexture("video");
+      if (videoEl.pause) videoEl.pause();
+      URL.revokeObjectURL(videoEl.src);
+      videoEl.remove();
+      videoEl = null;
+      document.body.classList.remove("natural");
+    }
+
     $("videoFile").onchange = (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      if (videoEl) { URL.revokeObjectURL(videoEl.src); videoEl.pause(); }
       const v = document.createElement("video");
       v.muted = true; // the music comes from elsewhere
       v.loop = true;
       v.playsInline = true;
       v.src = URL.createObjectURL(file);
-      v.addEventListener("loadedmetadata", () => {
-        videoAspect = v.videoWidth / v.videoHeight || 16 / 9;
-        if (!visualizer) start();
-        visualizer.setVideoTexture("video", v);
-        videoEl = v;
-        $("videoMode").disabled = false;
-        $("videoMode").checked = true;
-        $("videoStop").disabled = false;
-        current = null;
-        tick();
-      }, { once: true });
+      v.addEventListener("loadedmetadata", () => useMedia(v, v.videoWidth / v.videoHeight, false), { once: true });
       v.play().catch(() => setStatus("The video couldn't start. Try another file (mp4 works best).", true));
+    };
+    $("imageFile").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = () => useMedia(img, img.naturalWidth / img.naturalHeight, true);
+      img.onerror = () => setStatus("That image couldn't be opened. Try a JPG or PNG.", true);
+      img.src = URL.createObjectURL(file);
     };
     $("videoStop").onclick = () => {
       if (!videoEl) return;
-      visualizer.removeVideoTexture("video");
-      videoEl.pause();
-      URL.revokeObjectURL(videoEl.src);
-      videoEl = null;
+      dropMedia();
       $("videoMode").disabled = true;
       $("videoStop").disabled = true;
       document.querySelector("input[value=auto]").checked = true;
       lastAuto = null;
+      current = null;
       tick();
     };
 

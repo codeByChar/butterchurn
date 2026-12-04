@@ -93,7 +93,8 @@ export default class ImageTextures {
   }
 
   // Video textures: a <video> element whose current frame is uploaded to the
-  // GPU every rendered frame, usable in shaders as sampler_<name>.
+  // GPU every rendered frame (or an <img>, uploaded once), usable in shaders
+  // as sampler_<name>.
   setVideo(name, video) {
     if (!this.videos) {
       this.videos = {};
@@ -150,8 +151,14 @@ export default class ImageTextures {
     Object.keys(this.videos).forEach((name) => {
       const entry = this.videos[name];
       const { video } = entry;
-      // HAVE_CURRENT_DATA or better, and only when the frame has changed
-      if (video.readyState >= 2 && video.currentTime !== entry.lastTime) {
+      // Videos: HAVE_CURRENT_DATA or better, re-uploaded when the frame changes.
+      // Images: uploaded once, when loaded.
+      const isVideo = video.readyState !== undefined;
+      const ready = isVideo
+        ? video.readyState >= 2
+        : video.complete && video.naturalWidth > 0;
+      const stamp = isVideo ? video.currentTime : 0;
+      if (ready && stamp !== entry.lastTime) {
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.samplers[name]);
         this.gl.texImage2D(
           this.gl.TEXTURE_2D,
@@ -161,7 +168,7 @@ export default class ImageTextures {
           this.gl.UNSIGNED_BYTE,
           video
         );
-        entry.lastTime = video.currentTime;
+        entry.lastTime = stamp;
       }
     });
   }
