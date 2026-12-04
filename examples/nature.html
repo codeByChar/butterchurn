@@ -98,7 +98,11 @@
       </label>
       <button id="videoStop" disabled>Remove video</button>
     </div>
-    <p class="hint" style="margin-top:4px">Real footage (like jellyfish or waves) that breathes, ripples and glows with the music. It stays on your computer.</p>
+    <div class="row" style="margin-top:6px">
+      <span>Effect</span>
+      <select id="videoStyle"><option value="auto">Changing with the music</option></select>
+    </div>
+    <p class="hint" style="margin-top:4px">Your footage goes through MilkDrop-style effects driven by the music: echoes, smoke, neon, ripples… <b>→</b> skips to the next effect. The video stays on your computer.</p>
 
     <h2>Lyrics or theme (optional)</h2>
     <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or a few words about the song (e.g. 'angry breakup song', 'quiet song about rain'). Without lyrics, scenes follow the music's energy."></textarea>
@@ -145,7 +149,7 @@
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsMD1.min.js"></script>
   <script type="module">
     import butterchurn from "../dist/butterchurn.js";
-    import { scenes, buildPreset } from "../presets/nature.js";
+    import { scenes, buildPreset, videoStyles } from "../presets/nature.js";
     import { analyseLyrics, entryAt } from "../presets/lyricsTheme.js";
 
     const BLEND = 5; // seconds of cross-fade between scenes
@@ -199,11 +203,13 @@
       $("loveBtn").classList.toggle("on", !!current && loved.has(current.name));
       $("hideBtn").disabled = !current || !!current.scene;
     }
-    function showScene(key, intensity = 1, blend = BLEND) {
+    function showScene(key, intensity = 1, blend = BLEND, style = null) {
       intensity = Math.round(intensity * 10) / 10;
-      if (current && current.scene === key && Math.abs(current.intensity - intensity) < 0.2) return;
-      current = { name: sceneLabel(key), scene: key, intensity };
-      visualizer.loadPreset(buildPreset(key, { intensity, videoAspect }), blend);
+      if (current && current.scene === key && current.style === style &&
+          Math.abs(current.intensity - intensity) < 0.2) return;
+      const name = style ? `${sceneLabel(key)} · ${videoStyles[style].name}` : sceneLabel(key);
+      current = { name, scene: key, intensity, style };
+      visualizer.loadPreset(buildPreset(key, { intensity, videoAspect, style: style || undefined }), blend);
       lastSwitch = performance.now();
       updateNow();
     }
@@ -269,8 +275,8 @@
       const b = listen.bright;
       let scene;
       if (e > 0.62) scene = b > 0.45 ? "golden" : "ember";
-      else if (e > 0.38) scene = b > 0.55 ? "jellyfish" : b > 0.35 ? "forest" : "smoke";
-      else scene = b > 0.55 ? "water" : b > 0.35 ? "jellyfish" : "night";
+      else if (e > 0.38) scene = b > 0.55 ? "water" : b > 0.35 ? "forest" : "smoke";
+      else scene = b > 0.5 ? "forest" : "night";
       return { scene, intensity: 0.75 + 0.6 * e };
     }
 
@@ -330,8 +336,19 @@
       if (!visualizer) return;
       if (mode() === "video") {
         if (!videoEl) return;
-        // The footage stays; the music's energy (and lyrics' mood) set how strongly it moves.
-        showScene("video", autoChoice().intensity);
+        // The music's energy (and the lyrics' mood) set how strongly the effects move.
+        const chosen = $("videoStyle").value;
+        if (chosen === "auto") {
+          const len = (Number($("cycleLen").value) || 40) * 1000;
+          if (!current || current.scene !== "video" || performance.now() - lastSwitch > len) {
+            autoStyleIdx = (autoStyleIdx + 1) % autoStyles.length;
+            showScene("video", autoChoice().intensity, 3, autoStyles[autoStyleIdx]);
+            return;
+          }
+          showScene("video", autoChoice().intensity, 3, current.style);
+        } else {
+          showScene("video", autoChoice().intensity, 3, chosen);
+        }
         return;
       }
       if (mode() === "auto") {
@@ -367,7 +384,17 @@
       }
     }
     function next() {
-      if (mode() === "video") return;
+      if (mode() === "video") {
+        if ($("videoStyle").value === "auto") {
+          autoStyleIdx = (autoStyleIdx + 1) % autoStyles.length;
+          showScene("video", current ? current.intensity : 1, 3, autoStyles[autoStyleIdx]);
+        } else {
+          const keys = Object.keys(videoStyles);
+          $("videoStyle").value = keys[(keys.indexOf($("videoStyle").value) + 1) % keys.length];
+          tick();
+        }
+        return;
+      }
       if (mode() === "auto") {
         const i = natureKeys.indexOf(current && current.scene);
         showScene(natureKeys[(i + 1) % natureKeys.length], current ? current.intensity || 1 : 1);
@@ -530,6 +557,15 @@
     // ---- Your own video ------------------------------------------------------
     let videoEl = null;
     let videoAspect = 16 / 9;
+    // "Changing with the music" goes through the effect styles (Natural only when picked).
+    const autoStyles = Object.keys(videoStyles).filter((k) => k !== "natural");
+    let autoStyleIdx = -1;
+    for (const [k, v] of Object.entries(videoStyles)) {
+      const o = document.createElement("option");
+      o.value = k; o.textContent = v.name;
+      $("videoStyle").appendChild(o);
+    }
+    $("videoStyle").onchange = () => { if (videoEl && mode() === "video") tick(); };
 
     $("videoFile").onchange = (e) => {
       const file = e.target.files[0];
