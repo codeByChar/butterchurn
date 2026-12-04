@@ -752,6 +752,16 @@ export default class Visualizer {
     this.renderer.loadExtraImages(imageData);
   }
 
+  // Use a playing <video> element as a texture: presets read it as
+  // `uniform sampler2D sampler_<name>;`
+  setVideoTexture(name, video) {
+    this.renderer.setVideoTexture(name, video);
+  }
+
+  removeVideoTexture(name) {
+    this.renderer.removeVideoTexture(name);
+  }
+
   setRendererSize(width, height, opts = {}) {
     this.internalCanvas.width = width;
     this.internalCanvas.height = height;

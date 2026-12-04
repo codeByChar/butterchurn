@@ -91,6 +91,15 @@
     <div id="meter"><div id="meterFill"></div></div>
     <div id="autoOut"></div>
 
+    <h2>Your own video (optional)</h2>
+    <div class="row">
+      <label class="file">Use a video…
+        <input id="videoFile" type="file" accept="video/*">
+      </label>
+      <button id="videoStop" disabled>Remove video</button>
+    </div>
+    <p class="hint" style="margin-top:4px">Real footage (like jellyfish or waves) that breathes, ripples and glows with the music. It stays on your computer.</p>
+
     <h2>Lyrics or theme (optional)</h2>
     <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or a few words about the song (e.g. 'angry breakup song', 'quiet song about rain'). Without lyrics, scenes follow the music's energy."></textarea>
     <div class="row" style="margin-top:6px">
@@ -104,6 +113,7 @@
 
     <h2>What to show</h2>
     <label class="opt"><input type="radio" name="mode" value="auto" checked> Nature scenes, following the music &amp; lyrics</label>
+    <label class="opt"><input type="radio" name="mode" value="video" id="videoMode" disabled> My video, moving with the music</label>
     <label class="opt"><input type="radio" name="mode" value="nature"> Nature scenes, drifting between them</label>
     <label class="opt"><input type="radio" name="mode" value="favourites"> My favourites (nature + presets I loved)</label>
     <label class="opt"><input type="radio" name="mode" value="explore"> Explore MilkDrop presets (love or hide them)</label>
@@ -141,8 +151,8 @@
     const BLEND = 5; // seconds of cross-fade between scenes
     const $ = (id) => document.getElementById(id);
     const canvas = $("canvas");
-    const sceneLabel = (key) => `🌿 ${scenes[key].name}`;
-    const natureKeys = Object.keys(scenes);
+    const sceneLabel = (key) => `${scenes[key].kind === "video" ? "🎞" : "🌿"} ${scenes[key].name}`;
+    const natureKeys = Object.keys(scenes).filter((k) => scenes[k].kind !== "video");
     const natureNames = natureKeys.map(sceneLabel);
 
     // ---- MilkDrop preset library ----------------------------------------
@@ -193,7 +203,7 @@
       intensity = Math.round(intensity * 10) / 10;
       if (current && current.scene === key && Math.abs(current.intensity - intensity) < 0.2) return;
       current = { name: sceneLabel(key), scene: key, intensity };
-      visualizer.loadPreset(buildPreset(key, { intensity }), blend);
+      visualizer.loadPreset(buildPreset(key, { intensity, videoAspect }), blend);
       lastSwitch = performance.now();
       updateNow();
     }
@@ -318,6 +328,12 @@
 
     function tick() {
       if (!visualizer) return;
+      if (mode() === "video") {
+        if (!videoEl) return;
+        // The footage stays; the music's energy (and lyrics' mood) set how strongly it moves.
+        showScene("video", autoChoice().intensity);
+        return;
+      }
       if (mode() === "auto") {
         const c = autoChoice();
         $("autoOut").textContent = audioActive
@@ -351,6 +367,7 @@
       }
     }
     function next() {
+      if (mode() === "video") return;
       if (mode() === "auto") {
         const i = natureKeys.indexOf(current && current.scene);
         showScene(natureKeys[(i + 1) % natureKeys.length], current ? current.intensity || 1 : 1);
@@ -510,6 +527,45 @@
       }
     }, 1000);
 
+    // ---- Your own video ------------------------------------------------------
+    let videoEl = null;
+    let videoAspect = 16 / 9;
+
+    $("videoFile").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (videoEl) { URL.revokeObjectURL(videoEl.src); videoEl.pause(); }
+      const v = document.createElement("video");
+      v.muted = true; // the music comes from elsewhere
+      v.loop = true;
+      v.playsInline = true;
+      v.src = URL.createObjectURL(file);
+      v.addEventListener("loadedmetadata", () => {
+        videoAspect = v.videoWidth / v.videoHeight || 16 / 9;
+        if (!visualizer) start();
+        visualizer.setVideoTexture("video", v);
+        videoEl = v;
+        $("videoMode").disabled = false;
+        $("videoMode").checked = true;
+        $("videoStop").disabled = false;
+        current = null;
+        tick();
+      }, { once: true });
+      v.play().catch(() => setStatus("The video couldn't start. Try another file (mp4 works best).", true));
+    };
+    $("videoStop").onclick = () => {
+      if (!videoEl) return;
+      visualizer.removeVideoTexture("video");
+      videoEl.pause();
+      URL.revokeObjectURL(videoEl.src);
+      videoEl = null;
+      $("videoMode").disabled = true;
+      $("videoStop").disabled = true;
+      document.querySelector("input[value=auto]").checked = true;
+      lastAuto = null;
+      tick();
+    };
+
     // ---- Fade the UI when idle ------------------------------------------------
     let idleTimer;
     function wake() {
@@ -523,7 +579,7 @@
     wake();
 
     // For automated checks.
-    window.__nature = { showScene, showName, pack, listen, analyse, get current() { return current; } };
+    window.__nature = { get video() { return videoEl; }, showScene, showName, pack, listen, analyse, get current() { return current; } };
   </script>
 </body>
 </html>

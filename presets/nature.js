@@ -276,6 +276,11 @@ export const scenes = {
     rays: [0.30, 0.50, 0.95],
     hueSpeed: 1,
   },
+  video: {
+    name: "Your Video",
+    kind: "video",
+    hueSpeed: 1,
+  },
   ember: {
     name: "Ember Bloom",
     colors: [[0.03, 0.0, 0.01], [0.45, 0.04, 0.05], [1.0, 0.38, 0.08], [1.0, 0.88, 0.45]],
@@ -421,10 +426,72 @@ shader_body {
 }
 `;
 
-export function buildPreset(sceneKey, { intensity = 1 } = {}) {
+// ---------------------------------------------------------------------------
+// Your Video: real footage, moved by the music. The page plays a video file
+// and hands it to butterchurn as a texture (sampler_video). The picture stays
+// natural; the music makes it breathe, ripple, glow and leave soft trails.
+// ---------------------------------------------------------------------------
+
+function videoHeader(intensity, videoAspect) {
+  return `
+uniform sampler2D sampler_video;
+const float MOOD = ${f3(intensity)};
+const float VIDEO_ASPECT = ${f3(videoAspect)};
+${header}
+// Fill the screen with the video without stretching it (crop the overflow).
+vec2 cover(vec2 uv) {
+  float a = texsize.x / texsize.y;
+  vec2 c = uv - 0.5;
+  if (a > VIDEO_ASPECT) c.y *= VIDEO_ASPECT / a; else c.x *= a / VIDEO_ASPECT;
+  return c + 0.5;
+}
+`;
+}
+
+const videoWarp = `
+shader_body {
+  float t = q2;
+  float e = min(q1, 1.6);
+  float pulse = q4;
+  vec2 c = uv_orig - 0.5;
+
+  // Breathe towards the viewer on beats, a little more when the music is full.
+  float zoom = 1.0 - 0.03 * pulse * MOOD - 0.012 * e;
+  // Slow, liquid ripples through the picture, stronger when loud.
+  vec2 p = uv_orig * 3.0;
+  vec2 rip = vec2(fbm(p + vec2(0.0, 0.15 * t)), fbm(p + vec2(4.3, -0.12 * t))) - 0.5;
+  vec2 vuv = 0.5 + c * zoom + rip * (0.004 + 0.008 * e + 0.012 * pulse) * MOOD;
+  vec3 v = texture(sampler_video, cover(vuv)).rgb;
+
+  // Light: a touch brighter when loud, glowing on beats; mids add warmth.
+  v *= 0.97 + 0.05 * e + 0.12 * pulse * MOOD;
+  v = mix(v, v * vec3(1.06, 0.98, 1.01), clamp(q5, 0.0, 1.0) * 0.5);
+
+  // Soft trails: a little of the last frame, drifting gently outward.
+  vec3 prev = texture(sampler_main, 0.5 + c * 0.996).rgb;
+  ret = mix(prev, v, 0.7);
+}
+`;
+
+const videoComp = `
+shader_body {
+  vec3 c = texture(sampler_main, uv).rgb;
+  vec3 bl = texture(sampler_blur2, uv).rgb * scale2 + bias2;
+  // Soft glow from the bright parts, swelling on beats.
+  c += max(bl - 0.45, 0.0) * (0.1 + 0.45 * q4 * MOOD);
+  c *= 1.0 - 0.2 * pow(rad * 1.2, 3.0);
+  ret = c;
+}
+`;
+
+export function buildPreset(sceneKey, { intensity = 1, videoAspect = 16 / 9 } = {}) {
   const scene = scenes[sceneKey];
   const isJelly = scene.kind === "jelly";
-  const h = isJelly ? jellyHeader(scene, intensity) : sceneHeader(scene, intensity);
+  const isVideo = scene.kind === "video";
+  let h;
+  if (isVideo) h = videoHeader(intensity, videoAspect);
+  else if (isJelly) h = jellyHeader(scene, intensity);
+  else h = sceneHeader(scene, intensity);
   return {
     baseVals: {
       decay: 1.0, gammaadj: 1.0, zoom: 1.0, warp: 0.0,
@@ -432,16 +499,18 @@ export function buildPreset(sceneKey, { intensity = 1 } = {}) {
       wrap: 1.0, ob_size: 0.0, ib_size: 0.0, mv_a: 0.0,
     },
     shapes: [],
-    waves: isJelly ? [] : Array.from({ length: scene.threads }, (_, k) => makeThread(scene, k, intensity)),
+    waves: isJelly || isVideo ? [] : Array.from({ length: scene.threads }, (_, k) => makeThread(scene, k, intensity)),
     init_eqs_str: "a.e = 1; a.bavg = 1; a.mavg = 1; a.pulse = 0; a.mp = 0; a.tp = 0; a.ft = 0; a.hue = 0;",
     frame_eqs_str: frameEqs(scene, intensity),
     pixel_eqs_str: "",
-    warp: h + (isJelly ? jellyWarp : warpBody),
-    comp: h + (isJelly ? jellyComp : compBody),
+    warp: h + (isVideo ? videoWarp : isJelly ? jellyWarp : warpBody),
+    comp: h + (isVideo ? videoComp : isJelly ? jellyComp : compBody),
   };
 }
 
 const presets = {};
-for (const key of Object.keys(scenes)) presets[key] = buildPreset(key);
+for (const key of Object.keys(scenes)) {
+  if (scenes[key].kind !== "video") presets[key] = buildPreset(key);
+}
 
 export default presets;

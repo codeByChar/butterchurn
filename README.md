@@ -71,7 +71,10 @@ if (isButterchurnSupported()) {
 `examples/nature.html` is a calm, fluid visualizer built on butterchurn: soft flowing
 scenes (Forest Stream, Deep Water, Northern Lights, Golden Meadow, Midnight Smoke, Ember Bloom, Jellyfish Drift) that
 react gently to the music. Click "Listen to what's playing" to visualize any music on the
-computer (Chrome/Edge: share the entire screen with "Share system audio"), or play a file. Paste a song's lyrics, or timed `.lrc` lyrics, and it picks
+computer (Chrome/Edge: share the entire screen with "Share system audio"), or play a file.
+You can also pick a video file (e.g. real jellyfish or waves): the footage stays natural and
+breathes, ripples and glows with the music. Presets can use any video through
+`visualizer.setVideoTexture(name, videoElement)` and `uniform sampler2D sampler_<name>;`. Paste a song's lyrics, or timed `.lrc` lyrics, and it picks
 scenes that match their imagery, changing with the song's sections. You can also explore
 the classic presets, love the ones you like and hide the ones you don't.
 

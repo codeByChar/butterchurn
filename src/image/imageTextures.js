@@ -92,6 +92,80 @@ export default class ImageTextures {
     });
   }
 
+  // Video textures: a <video> element whose current frame is uploaded to the
+  // GPU every rendered frame, usable in shaders as sampler_<name>.
+  setVideo(name, video) {
+    if (!this.videos) {
+      this.videos = {};
+    }
+    if (!this.samplers[name] || !this.videos[name]) {
+      const tex = this.gl.createTexture();
+      this.gl.bindTexture(this.gl.TEXTURE_2D, tex);
+      this.gl.texImage2D(
+        this.gl.TEXTURE_2D,
+        0,
+        this.gl.RGBA,
+        1,
+        1,
+        0,
+        this.gl.RGBA,
+        this.gl.UNSIGNED_BYTE,
+        new Uint8Array([0, 0, 0, 255])
+      );
+      this.gl.texParameteri(
+        this.gl.TEXTURE_2D,
+        this.gl.TEXTURE_WRAP_S,
+        this.gl.CLAMP_TO_EDGE
+      );
+      this.gl.texParameteri(
+        this.gl.TEXTURE_2D,
+        this.gl.TEXTURE_WRAP_T,
+        this.gl.CLAMP_TO_EDGE
+      );
+      this.gl.texParameteri(
+        this.gl.TEXTURE_2D,
+        this.gl.TEXTURE_MIN_FILTER,
+        this.gl.LINEAR
+      );
+      this.gl.texParameteri(
+        this.gl.TEXTURE_2D,
+        this.gl.TEXTURE_MAG_FILTER,
+        this.gl.LINEAR
+      );
+      this.samplers[name] = tex;
+    }
+    this.videos[name] = { video, lastTime: -1 };
+  }
+
+  removeVideo(name) {
+    if (this.videos && this.videos[name]) {
+      delete this.videos[name];
+    }
+  }
+
+  updateVideos() {
+    if (!this.videos) {
+      return;
+    }
+    Object.keys(this.videos).forEach((name) => {
+      const entry = this.videos[name];
+      const { video } = entry;
+      // HAVE_CURRENT_DATA or better, and only when the frame has changed
+      if (video.readyState >= 2 && video.currentTime !== entry.lastTime) {
+        this.gl.bindTexture(this.gl.TEXTURE_2D, this.samplers[name]);
+        this.gl.texImage2D(
+          this.gl.TEXTURE_2D,
+          0,
+          this.gl.RGBA,
+          this.gl.RGBA,
+          this.gl.UNSIGNED_BYTE,
+          video
+        );
+        entry.lastTime = video.currentTime;
+      }
+    });
+  }
+
   getTexture(sampler) {
     const tex = this.samplers[sampler];
     if (tex) {

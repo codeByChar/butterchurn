@@ -822,7 +822,16 @@ export default class Renderer {
     );
   }
 
+  setVideoTexture(name, video) {
+    this.image.setVideo(name, video);
+  }
+
+  removeVideoTexture(name) {
+    this.image.removeVideo(name);
+  }
+
   render({ audioLevels, elapsedTime } = {}) {
+    this.image.updateVideos();
     this.calcTimeAndFPS(elapsedTime);
     this.frameNum += 1;
 
