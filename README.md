@@ -69,7 +69,7 @@ if (isButterchurnSupported()) {
 ## Nature scenes (local example)
 
 `examples/nature.html` is a calm, fluid visualizer built on butterchurn: soft flowing
-scenes (Forest Stream, Deep Water, Northern Lights, Golden Meadow, Midnight Smoke) that
+scenes (Forest Stream, Deep Water, Northern Lights, Golden Meadow, Midnight Smoke, Ember Bloom, Jellyfish Drift) that
 react gently to the music. Click "Listen to what's playing" to visualize any music on the
 computer (Chrome/Edge: share the entire screen with "Share system audio"), or play a file. Paste a song's lyrics, or timed `.lrc` lyrics, and it picks
 scenes that match their imagery, changing with the song's sections. You can also explore

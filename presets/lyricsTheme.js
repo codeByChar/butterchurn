@@ -25,6 +25,9 @@ const imagery = {
   smoke: ["smoke", "haze", "hazy", "fade", "fading", "memory", "memories", "neon", "city",
     "electric", "velvet", "violet", "purple", "whisper", "whispers", "haunt", "haunted",
     "spirit", "ghost", "shadow", "shadows", "echo", "echoes", "trance"],
+  jellyfish: ["jellyfish", "jelly", "underwater", "weightless", "float", "floating", "drift",
+    "drifting", "ocean", "deep", "glow", "glowing", "pulse", "heartbeat", "breathe", "translucent",
+    "dream", "dreaming", "fragile", "soft"],
   ember: ["fire", "fires", "flame", "flames", "burn", "burning", "burned", "ash", "ashes",
     "spark", "sparks", "heat", "hot", "blaze", "smoke", "red", "blood"],
 };
@@ -57,7 +60,7 @@ const emotions = {
     words: ["love", "loving", "heart", "kiss", "hold", "baby", "beautiful", "darling", "sweet",
       "touch", "close", "honey", "forever", "together", "yours", "mine", "eyes", "lips"],
     phrases: ["hold me", "hold you", "in your arms", "my love"],
-    scenes: { golden: 1, water: 1, night: 1 },
+    scenes: { golden: 1, water: 1, night: 1, jellyfish: 1 },
     intensity: 0.95,
   },
   sad: {
@@ -74,7 +77,7 @@ const emotions = {
     words: ["quiet", "slow", "slowly", "sleep", "soft", "softly", "gentle", "breathe", "still",
       "peace", "peaceful", "calm", "rest", "lullaby", "home", "safe", "easy"],
     phrases: ["take it slow", "close your eyes"],
-    scenes: { forest: 2, night: 1, water: 1 },
+    scenes: { forest: 2, night: 1, water: 1, jellyfish: 2 },
     intensity: 0.7,
   },
 };

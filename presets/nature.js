@@ -143,11 +143,14 @@ shader_body {
   float b = pow(max(0.0, sin((uv.x * 0.8 - uv.y * 0.5) * 7.0 + 0.12 * q2)), 8.0);
   c += LIGHT * b * BEAMS * (0.5 + 0.6 * q1 + 0.8 * q4) * smoothstep(1.0, 0.0, uv.y);
 
-  // Treble glints on the brightest areas.
+  // Treble: soft, round sparks drifting upward over the bright areas.
   float lum = dot(c, vec3(0.3, 0.5, 0.2));
-  vec2 gc = floor(uv * texsize.xy / 3.0);
-  float g = hash12(gc + floor(q2 * 3.0));
-  c += LIGHT * step(0.994, g) * smoothstep(0.35, 0.7, lum) * q3 * 1.2;
+  vec2 sp = uv * vec2(texsize.x / texsize.y, 1.0) * 26.0 + vec2(0.0, q2 * 0.35);
+  vec2 sid = floor(sp);
+  vec2 so = fract(sp) - 0.5 - (vec2(hash12(sid), hash12(sid + 4.7)) - 0.5) * 0.6;
+  float spark = smoothstep(0.09, 0.0, length(so)) * step(0.88, hash12(sid + 9.1));
+  float sparkle = 0.5 + 0.5 * sin(q2 * 2.0 + hash12(sid + 2.2) * 40.0);
+  c += LIGHT * spark * sparkle * smoothstep(0.3, 0.65, lum) * (0.1 + 0.9 * q3);
   c += LIGHT * smoothstep(0.5, 0.85, lum) * 0.15 * q3;
 
   // Slowly twinkling stars in the dark (night scene).
@@ -263,6 +266,16 @@ export const scenes = {
     hueRange: 0.4, hueSpeed: 1.2,
     thread: [0.9, 0.3, 1.0], threadAlpha: 0.45, threads: 2,
   },
+  jellyfish: {
+    name: "Jellyfish Drift",
+    kind: "jelly",
+    waterTop: [0.16, 0.42, 0.98],
+    waterDeep: [0.02, 0.09, 0.40],
+    jelly: [1.0, 0.76, 0.66],
+    glow: [1.0, 0.58, 0.80],
+    rays: [0.30, 0.50, 0.95],
+    hueSpeed: 1,
+  },
   ember: {
     name: "Ember Bloom",
     colors: [[0.03, 0.0, 0.01], [0.45, 0.04, 0.05], [1.0, 0.38, 0.08], [1.0, 0.88, 0.45]],
@@ -274,9 +287,144 @@ export const scenes = {
   },
 };
 
+
+// ---------------------------------------------------------------------------
+// Jellyfish Drift: moon jellies rising through deep blue water.
+// Each jelly pulses its bell to the bass and pushes upward; three depths give
+// parallax (small and faint far away, big and out of focus close up).
+// ---------------------------------------------------------------------------
+
+function jellyHeader(s, intensity) {
+  return `
+const vec3 WATER_TOP = ${vec3(s.waterTop)};
+const vec3 WATER_DEEP = ${vec3(s.waterDeep)};
+const vec3 JELLY = ${vec3(s.jelly)};
+const vec3 GLOW = ${vec3(s.glow)};
+const vec3 RAYS = ${vec3(s.rays)};
+const float MOOD = ${f3(intensity)};
+${header}
+// One moon jelly. q: position from its centre (y up), r: bell radius,
+// contract: 0 relaxed .. 1 fully pulsed, soft: edge softness (focus).
+vec4 jelly(vec2 q, float r, float contract, float wob, float soft, float seed, float warm) {
+  float w = r * (1.0 - 0.22 * contract);
+  float h = r * (0.58 + 0.18 * contract);
+  vec2 b = vec2(q.x / w, (q.y + 0.05 * r) / h);
+  float d = length(b);
+  // The bell is open underneath, with a frilly margin.
+  float margin = -0.22 + 0.05 * sin(b.x * 17.0 + wob * 3.0);
+  float under = smoothstep(margin - soft, margin + soft, b.y);
+  float bell = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d)) * under;
+  float rim = bell * smoothstep(0.72, 0.98, d);
+  // Four-leaf pattern seen through the bell.
+  vec2 g = vec2(b.x, b.y - 0.28);
+  float ga = atan(g.y, g.x) + seed * 6.2831;
+  float petals = 0.33 * (0.55 + 0.45 * abs(cos(2.0 * ga)));
+  float clover = (1.0 - smoothstep(0.0, 0.045 + soft, abs(length(g) - petals))) * bell * 0.6;
+  // Oral arms: frilly ribbons trailing below, swaying.
+  float arms = 0.0;
+  float y = q.y + 0.12 * r;
+  if (y < 0.0 && y > -1.6 * r && abs(q.x) < 0.9 * w) {
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      float len = r * (1.05 + 0.35 * sin(seed * 20.0 + fi * 2.3));
+      float along = clamp(-y / len, 0.0, 1.0);
+      float ax = (fi - 1.5) * 0.16 * w * (1.0 - 0.35 * contract);
+      float sway = 0.16 * w * sin(-y / r * 4.0 - wob * 2.0 + fi * 1.7) * along;
+      float frill = 1.0 + 0.5 * sin(-y / r * 26.0 + fi * 3.0);
+      float width = 0.07 * w * (1.0 - 0.6 * along) * frill + soft * r * 0.5;
+      arms += exp(-pow((q.x - ax - sway) / width, 2.0)) * (1.0 - along) * step(-y, len);
+    }
+  }
+  // Fine tentacles hanging from the rim.
+  float fringe = 0.0;
+  if (y < 0.0 && y > -0.7 * r) {
+    float tx = q.x / w * 9.0 + 0.6 * sin(-y / r * 6.0 - wob * 2.5);
+    fringe = smoothstep(0.85, 1.0, sin(tx * 3.1416) * 0.5 + 0.5)
+           * smoothstep(1.05, 0.7, abs(q.x / w)) * (1.0 + y / (0.7 * r));
+  }
+  vec3 tint = mix(JELLY, GLOW, 0.1 + 0.5 * min(warm, 1.0));
+  float a = clamp(bell * 0.22 + rim * 0.55 + clover * 0.5 + arms * 0.38 + fringe * 0.25, 0.0, 1.0);
+  vec3 c = tint * (bell * 0.22 + rim * 0.75 + clover * 0.6 + arms * 0.45 + fringe * 0.3);
+  return vec4(c, a);
+}
+`;
+}
+
+const jellyWarp = `
+shader_body {
+  float t = q2;
+  float e = q1;
+  float pulse = q4;
+  float warm = q5;
+  float asp = texsize.x / texsize.y;
+  vec2 P = vec2((uv_orig.x - 0.5) * asp, 0.5 - uv_orig.y); // y up
+
+  // Water: brighter above, deeper below and at the edges.
+  vec3 col = mix(WATER_DEEP, WATER_TOP, smoothstep(-0.65, 0.6, P.y + 0.1 * sin(P.x * 1.3 + 0.05 * t)));
+  col *= 0.7 + 0.3 * (1.0 - smoothstep(0.25, 1.1, length(P * vec2(0.75, 1.0))));
+
+  // Light falling from the surface, swaying slowly.
+  float rays = fbm(vec2(P.x * 2.4 + P.y * 0.9 + 0.02 * t, 0.06 * t));
+  col += RAYS * smoothstep(0.45, 0.8, rays) * smoothstep(-0.7, 0.6, P.y) * (0.18 + 0.3 * e);
+
+  // Jellies at three depths: far, middle, near.
+  for (int L = 0; L < 3; L++) {
+    float fl = float(L);
+    float cell = 0.24 + 0.22 * fl;
+    float soft = fl == 1.0 ? 0.03 : (fl == 0.0 ? 0.07 : 0.16);
+    float fade = fl == 0.0 ? 0.45 : (fl == 1.0 ? 0.85 : 0.75);
+    vec2 G = (P - vec2(0.02 * t * (fl - 1.0) - fl * 3.7, t * (0.022 + 0.016 * fl))) / cell;
+    G.y += hash12(vec2(floor(G.x), fl * 3.0 + 1.0)) * 1.0; // stagger columns: no rows
+    vec2 id0 = floor(G);
+    for (int k = -1; k < 2; k++) {
+      // Own cell, the one above (its arms hang down) and below (a tall bell can poke up).
+      vec2 id = id0 + vec2(0.0, float(k));
+      if (hash12(id + fl * 17.0) < 0.22) continue;
+      float seed = hash12(id * 1.7 + fl * 5.3);
+      float phase = seed * 6.2831;
+      // Each jelly breathes on its own rhythm; bass hits make them all pulse.
+      float breathe = pow(0.5 + 0.5 * sin(t * 1.5 + phase), 3.0);
+      float contract = clamp(breathe * 0.6 + pulse * MOOD * (0.55 + 0.45 * seed), 0.0, 1.0);
+      vec2 center = id + vec2(0.27 + 0.46 * hash12(id + 3.1), 0.4 + 0.35 * hash12(id + 8.2));
+      center.y += 0.05 * breathe + 0.04 * pulse;
+      center.x += 0.05 * sin(t * 0.2 + phase);
+      vec2 q = G - center;
+      float ang = 0.5 * (seed - 0.5) + 0.08 * sin(t * 0.3 + phase);
+      q = mat2(cos(ang), sin(ang), -sin(ang), cos(ang)) * q;
+      float r = 0.13 + 0.12 * hash12(id + 11.0);
+      vec4 j = jelly(q, r, contract, t * 1.4 + phase, soft, seed, warm);
+      float lit = (0.5 + 0.18 * min(e, 1.5) + 0.35 * pulse * MOOD) * fade;
+      col = col * (1.0 - j.a * 0.55 * fade) + j.rgb * lit;
+    }
+  }
+
+  // Marine snow: soft specks drifting down, shimmering with the treble.
+  vec2 sp = P * 30.0 + vec2(0.0, t * 0.25);
+  vec2 sid = floor(sp);
+  vec2 so = fract(sp) - 0.5 - (vec2(hash12(sid), hash12(sid + 1.3)) - 0.5) * 0.7;
+  float speck = smoothstep(0.08, 0.0, length(so)) * step(0.86, hash12(sid + 7.0));
+  col += vec3(0.75, 0.88, 1.0) * speck * (0.12 + 0.6 * q3);
+
+  // A little of the last frame stays, for soft, dreamy motion.
+  vec3 prev = texture(sampler_main, uv_orig).rgb;
+  ret = mix(prev, col, 0.55);
+}
+`;
+
+const jellyComp = `
+shader_body {
+  vec3 c = texture(sampler_main, uv).rgb;
+  vec3 bl = texture(sampler_blur2, uv).rgb * scale2 + bias2;
+  c += bl * (0.05 + 0.06 * min(q1, 1.5) + 0.3 * q4 * MOOD);
+  c *= 1.0 - 0.45 * pow(rad * 1.2, 2.5);
+  ret = c;
+}
+`;
+
 export function buildPreset(sceneKey, { intensity = 1 } = {}) {
   const scene = scenes[sceneKey];
-  const h = sceneHeader(scene, intensity);
+  const isJelly = scene.kind === "jelly";
+  const h = isJelly ? jellyHeader(scene, intensity) : sceneHeader(scene, intensity);
   return {
     baseVals: {
       decay: 1.0, gammaadj: 1.0, zoom: 1.0, warp: 0.0,
@@ -284,12 +432,12 @@ export function buildPreset(sceneKey, { intensity = 1 } = {}) {
       wrap: 1.0, ob_size: 0.0, ib_size: 0.0, mv_a: 0.0,
     },
     shapes: [],
-    waves: Array.from({ length: scene.threads }, (_, k) => makeThread(scene, k, intensity)),
+    waves: isJelly ? [] : Array.from({ length: scene.threads }, (_, k) => makeThread(scene, k, intensity)),
     init_eqs_str: "a.e = 1; a.bavg = 1; a.mavg = 1; a.pulse = 0; a.mp = 0; a.tp = 0; a.ft = 0; a.hue = 0;",
     frame_eqs_str: frameEqs(scene, intensity),
     pixel_eqs_str: "",
-    warp: h + warpBody,
-    comp: h + compBody,
+    warp: h + (isJelly ? jellyWarp : warpBody),
+    comp: h + (isJelly ? jellyComp : compBody),
   };
 }
 

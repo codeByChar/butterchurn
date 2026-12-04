@@ -259,8 +259,8 @@
       const b = listen.bright;
       let scene;
       if (e > 0.62) scene = b > 0.45 ? "golden" : "ember";
-      else if (e > 0.38) scene = b > 0.55 ? "water" : b > 0.35 ? "forest" : "smoke";
-      else scene = b > 0.5 ? "forest" : "night";
+      else if (e > 0.38) scene = b > 0.55 ? "jellyfish" : b > 0.35 ? "forest" : "smoke";
+      else scene = b > 0.55 ? "water" : b > 0.35 ? "jellyfish" : "night";
       return { scene, intensity: 0.75 + 0.6 * e };
     }
 
