@@ -66,7 +66,7 @@ const float AURORA = ${f3(s.aurora)};
 const float BEAMS = ${f3(s.beams)};
 const float STARS = ${f3(s.stars)};
 const float HUE_RANGE = ${f3(s.hueRange)};
-const float MOOD = ${f3(intensity)};
+#define MOOD q7
 ${header}
 vec3 pal(float x) {
   x = clamp(x, 0.0, 1.0);
@@ -174,19 +174,29 @@ function frameEqs(scene, intensity) {
   return [
     "var f = Math.max(15, a.fps || 30);",
     "var k = 30 / f;",
-    // Energy follows the music quickly but without flicker.
     "var lvl = Math.min(3, (a.bass + a.mid + a.treb) / 3);",
-    "a.e = a.e + (lvl - a.e) * Math.min(1, 0.18 * k);",
-    // Bass hits: bass jumping above its own recent level. Fast attack, smooth release.
-    "a.bavg = a.bavg + (a.bass - a.bavg) * Math.min(1, 0.07 * k);",
-    "var hit = Math.max(0, a.bass - a.bavg * 1.12);",
-    "a.pulse = Math.max(a.pulse * Math.pow(0.88, k), Math.min(1.4, hit * 1.6));",
+    // The page's beat tracker (presets/musicSense.js) when it runs: beats predicted on the
+    // tempo and fired early by the capture delay, and the real size of this part of the song.
+    "var M = typeof window !== 'undefined' ? window.__music : null;",
+    "if (M && M.live !== undefined) {",
+    "  a.pulse = M.pulse;",
+    "  var target = (0.3 + 1.1 * M.energy) * (0.85 + 0.15 * Math.min(2, lvl));",
+    "  a.e = a.e + (target - a.e) * Math.min(1, 0.1 * k);",
+    "  a.moodS = a.moodS + ((M.mood || 1) - a.moodS) * Math.min(1, 0.03 * k);",
+    "} else {",
+    // On its own: energy relative to the last few seconds, and bass jumps as beats.
+    "  a.e = a.e + (lvl - a.e) * Math.min(1, 0.18 * k);",
+    "  a.bavg = a.bavg + (a.bass - a.bavg) * Math.min(1, 0.07 * k);",
+    "  var hit = Math.max(0, a.bass - a.bavg * 1.12);",
+    "  a.pulse = Math.max(a.pulse * Math.pow(0.8, k), Math.min(1.3, hit * 1.2));",
+    `  a.moodS = ${f3(intensity)};`,
+    "}",
     "a.mavg = a.mavg + (a.mid - a.mavg) * Math.min(1, 0.07 * k);",
     "a.mp = Math.max(a.mp * Math.pow(0.93, k), Math.min(1.4, Math.max(0, a.mid - a.mavg * 1.05) * 1.6 + Math.max(0, a.mid_att - 1) * 0.6));",
     "a.tp = Math.max(a.tp * Math.pow(0.85, k), Math.min(1.4, Math.max(0, a.treb - 1.05) * 1.5));",
-    `a.ft = a.ft + (0.25 + 1.1 * a.e + 1.6 * a.pulse) * ${f3(intensity)} / f;`,
+    "a.ft = a.ft + (0.25 + 1.1 * a.e + 1.6 * a.pulse) * a.moodS / f;",
     `a.hue = a.hue + (0.06 + 0.5 * a.mp + 0.12 * a.e) * ${f3(scene.hueSpeed)} / f;`,
-    "a.q1 = a.e; a.q2 = a.ft; a.q3 = a.tp; a.q4 = a.pulse; a.q5 = a.mp; a.q6 = a.hue;",
+    "a.q1 = a.e; a.q2 = a.ft; a.q3 = a.tp; a.q4 = a.pulse; a.q5 = a.mp; a.q6 = a.hue; a.q7 = a.moodS;",
     "a.zoom = 1; a.warp = 0; a.decay = 1;",
   ].join("\n");
 }
@@ -292,7 +302,7 @@ export const scenes = {
 function videoHeader(intensity, videoAspect) {
   return `
 uniform sampler2D sampler_video;
-const float MOOD = ${f3(intensity)};
+#define MOOD q7
 const float VIDEO_ASPECT = ${f3(videoAspect)};
 ${header}
 // Fill the screen with the video without stretching it (crop the overflow).
@@ -486,7 +496,7 @@ export function buildPreset(sceneKey, { intensity = 1, videoAspect = 16 / 9, sty
     },
     shapes: [],
     waves: isVideo ? [] : Array.from({ length: scene.threads }, (_, k) => makeThread(scene, k, intensity)),
-    init_eqs_str: "a.e = 1; a.bavg = 1; a.mavg = 1; a.pulse = 0; a.mp = 0; a.tp = 0; a.ft = 0; a.hue = 0;",
+    init_eqs_str: "a.e = 1; a.bavg = 1; a.mavg = 1; a.pulse = 0; a.mp = 0; a.tp = 0; a.ft = 0; a.hue = 0; a.moodS = 1;",
     frame_eqs_str: frameEqs(scene, intensity),
     pixel_eqs_str: "",
     warp: h + (isVideo ? videoWarpFor(style) : warpBody),

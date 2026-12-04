@@ -52,6 +52,11 @@ a.pulse = Math.max(a.pulse * 0.88, hit);         // jump up on a hit, fade out s
 a.q1 = a.pulse;                                  // hand it to the shaders
 ```
 
+On the nature page there is a better beat: `window.__music.pulse` comes from a beat tracker
+that knows the tempo and fires each beat early enough to make up for the delay in capturing
+the sound, and `window.__music.energy` (0–1) says how big this part of the song is.
+In `frame_eqs_str`: `var M = window.__music; if (M) a.q4 = M.pulse;`
+
 ## A tiny complete preset
 
 Spinning, colour-cycling trails that zoom in on every beat:

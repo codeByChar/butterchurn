@@ -91,6 +91,13 @@ spirals, smoke, flowers, forest, geometric…, plus how bright they are and how 
 picks presets to match, with the ones you loved first. With timed `.lrc` lyrics, press
 "▶ Song starts now" and a strong picture in the line being sung ("the moon") switches to it.
 
+**On the beat.** `presets/musicSense.js` follows the music like a dancer: it learns the
+tempo, predicts the next beat and fires it early by the capture delay, so the scenes and video
+effects punch exactly when you hear the beat ("timing" nudges it). It also measures how big each
+part of the song is compared with its loudest parts, and notices drops; preset and effect
+changes wait for the first beat of a bar, or happen at once on a drop. Presets can read it from
+`window.__music` (`pulse`, `energy`, `beat`, `downbeat`, `drop`, `bpm`).
+
 **Optional local AI.** If [Ollama](https://ollama.com) runs on the same computer
 (e.g. `ollama pull llama3.1:8b`), the page also asks it to read the lyrics
 (`presets/ollamaLyrics.js`): it understands metaphors and marks the lines with a strong picture.

@@ -63,7 +63,7 @@
     textarea:focus { border-left-color: var(--ink); }
     #themeOut { margin-top: 8px; font-size: 12px; color: var(--mute); }
     #themeOut b { font-weight: 400; color: var(--ink); }
-    #syncBtn[hidden], #inputRow[hidden] { display: none; }
+    #syncBtn[hidden], #inputRow[hidden], #inputDevWrap[hidden] { display: none; }
     #inputDev { max-width: 200px; text-overflow: ellipsis; }
 
     body:not(.m-video) .media-only { display: none; }
@@ -118,7 +118,13 @@
           <button id="micBtn" class="t src" title="A microphone, or Stereo Mix / a virtual cable: the computer's own sound, without sharing">input</button>
         </div>
         <div class="line small" id="inputRow" hidden style="margin-top:6px">
-          <span>from <select id="inputDev"></select></span>
+          <span id="inputDevWrap">from <select id="inputDev"></select></span>
+          <span title="If the picture moves before or after the beat you hear, nudge it here">timing <select id="timing">
+            <option value="0.1">much earlier</option>
+            <option value="0.05">earlier</option>
+            <option value="0">as is</option>
+            <option value="-0.05">later</option>
+          </select></span>
         </div>
         <div id="meter"><div id="meterFill"></div></div>
         <div id="status"></div>
@@ -191,6 +197,7 @@
     import { analyseLyrics, entryAt, parseLrc } from "../presets/lyricsTheme.js";
     import { lyricTags, lyricFeel, pickPreset, tagLabels, topTag } from "../presets/presetMatch.js";
     import { findModel, readWithOllama } from "../presets/ollamaLyrics.js";
+    import { createMusicSense } from "../presets/musicSense.js";
 
     const BLEND = 5; // seconds of cross-fade between scenes
     const $ = (id) => document.getElementById(id);
@@ -224,6 +231,9 @@
 
     // ---- Visualizer -------------------------------------------------------
     const audioContext = new AudioContext();
+    // Beat tracker: shared with the presets through window.__music (see presets/musicSense.js).
+    const sense = createMusicSense(audioContext);
+    window.__music = sense.state;
     let visualizer = null;
     let current = null; // { name, scene?, intensity? }
     let lastSwitch = performance.now();
@@ -238,7 +248,7 @@
     function initVisualizer() {
       const { w, h } = size();
       visualizer = butterchurn.createVisualizer(audioContext, canvas, { width: w, height: h, pixelRatio: 1 });
-      (function loop() { visualizer.render(); requestAnimationFrame(loop); })();
+      (function loop() { sense.update(); sense.frame(); onBeatFrame(); visualizer.render(); requestAnimationFrame(loop); })();
     }
     window.addEventListener("resize", () => {
       if (!visualizer) return;
@@ -253,8 +263,8 @@
     }
     function showScene(key, intensity = 1, blend = BLEND, style = null) {
       intensity = Math.round(intensity * 10) / 10;
-      if (current && current.scene === key && current.style === style &&
-          Math.abs(current.intensity - intensity) < 0.2) return;
+      sense.state.mood = intensity; // the scene follows this live, no reload needed
+      if (current && current.scene === key && current.style === style) { current.intensity = intensity; return; }
       const name = style ? `${sceneLabel(key)} · ${videoStyles[style].name}` : sceneLabel(key);
       current = { name, scene: key, intensity, style };
       // Natural: show the original video/image directly, at full quality, untouched.
@@ -472,18 +482,43 @@
       if (!misfit) misfitSince = 0; else if (!misfitSince) misfitSince = now;
       const musicTurn = misfit && now - misfitSince > 5000 && since > 15000;
 
-      if (!meta || since > len || cueHit || musicTurn) {
+      if (!meta || cueHit) {
         if (cueKey) lastCue = cueKey;
-        const pick = pickPreset(presetMeta, want);
-        if (!pick) return;
-        showName(pick.name);
-        recent.push(pick.name);
-        if (recent.length > 40) recent.shift();
-        classicWhy = pick.why.length ? pick.why.map((t) => tagLabels[t] || t).join(", ") : "";
-        if (cueHit) classicWhy += ` — “${line.text}”`;
+        classicSwitch(cueHit ? line : null); // a lyric cue switches right away
+      } else if (since > len || musicTurn) {
         misfitSince = 0;
+        atNextBar(() => classicSwitch(null, 2.5)); // otherwise change on the first beat of a bar
       }
       $("autoOut").textContent = classicWhy;
+    }
+    function classicSwitch(line, blend = BLEND) {
+      const pick = pickPreset(presetMeta, classicWant().want);
+      if (!pick) return;
+      showName(pick.name, blend);
+      recent.push(pick.name);
+      if (recent.length > 40) recent.shift();
+      classicWhy = pick.why.length ? pick.why.map((t) => tagLabels[t] || t).join(", ") : "";
+      if (line) classicWhy += ` — “${line.text}”`;
+      $("autoOut").textContent = classicWhy;
+    }
+
+    // ---- Changes on the beat ----------------------------------------------------
+    // Scheduled changes wait for the first beat of a bar (at most 4 s), and a drop
+    // (quiet stretch, then loud) changes things at once, with a quick cut.
+    let queued = null;
+    function atNextBar(fn) { if (!queued) queued = { fn, since: performance.now() }; }
+    function onBeatFrame() {
+      const M = sense.state;
+      if (M.drop) onDrop();
+      if (queued && (M.downbeat || M.conf < 0.35 || !audioActive || performance.now() - queued.since > 4000)) {
+        const f = queued.fn; queued = null; f();
+      }
+    }
+    function onDrop() {
+      if (!visualizer || performance.now() - lastSwitch < 6000) return;
+      queued = null;
+      if (mode() === "classic" && presetMeta) classicSwitch(null, 0.7);
+      else if (mode() === "video" && videoEl && $("videoStyle").value === "auto") nextAutoStyle(0.7);
     }
 
     function tick() {
@@ -494,12 +529,9 @@
         // The music's energy (and the lyrics' mood) set how strongly the effects move.
         const chosen = $("videoStyle").value;
         if (chosen === "auto") {
-          const len = (Number($("cycleLen").value) || 40) * 1000;
-          if (!current || current.scene !== "video" || performance.now() - lastSwitch > len) {
-            autoStyleIdx = (autoStyleIdx + 1) % autoStyles.length;
-            showScene("video", autoChoice().intensity, 3, autoStyles[autoStyleIdx]);
-            return;
-          }
+          const len = (Number($("cycleLen").value) || 0) * 1000 || Infinity;
+          if (!current || current.scene !== "video") { nextAutoStyle(3); return; }
+          if (performance.now() - lastSwitch > len) atNextBar(() => nextAutoStyle(2));
           showScene("video", autoChoice().intensity, 3, current.style);
         } else {
           showScene("video", autoChoice().intensity, 3, chosen);
@@ -535,6 +567,10 @@
         default: return natureNames;
       }
     }
+    function nextAutoStyle(blend) {
+      autoStyleIdx = (autoStyleIdx + 1) % autoStyles.length;
+      showScene("video", autoChoice().intensity, blend, autoStyles[autoStyleIdx]);
+    }
     function next() {
       if (mode() === "video") {
         if ($("videoStyle").value === "auto") {
@@ -560,6 +596,7 @@
     const markMode = () => { document.body.className = document.body.className.replace(/\bm-\w+/g, "").trim() + ` m-${mode()}`; };
     document.querySelectorAll("input[name=mode]").forEach((r) => r.onchange = () => {
       markMode();
+      queued = null;
       $("autoOut").textContent = "";
       lastAuto = null;
       showThemeOut();
@@ -621,13 +658,26 @@
       if (liveNode) { liveNode.disconnect(); liveNode = null; }
       if (captureStream) { captureStream.getTracks().forEach((t) => t.stop()); captureStream = null; }
     }
+    // How late the sound reaches this page compared with what you hear, per source.
+    // Beats are fired that much early so they land on time. "timing" nudges it.
+    let sourceKind = "capture";
+    function setLead(kind) {
+      if (kind) sourceKind = kind;
+      const base = { capture: 0.11, input: 0.09, mic: 0.06,
+        file: 0.02 - (audioContext.outputLatency || audioContext.baseLatency || 0.02) }[sourceKind];
+      sense.state.lead = base + Number($("timing").value || 0);
+    }
+    $("timing").value = localStorage.getItem("bc-timing") || "0";
+    $("timing").onchange = () => { localStorage.setItem("bc-timing", $("timing").value); setLead(); };
     function markSource(id) {
       document.querySelectorAll(".src").forEach((el) => el.classList.toggle("on", el.id === id));
-      $("inputRow").hidden = id !== "micBtn" || $("inputDev").options.length < 2;
+      $("inputRow").hidden = !id;
+      $("inputDevWrap").hidden = id !== "micBtn" || $("inputDev").options.length < 2;
     }
     function useNode(node) {
       visualizer.connectAudio(node);
       node.connect(meter);
+      node.connect(sense.node);
       audioActive = true;
       listen.peak = 0.05; listen.win = [];
     }
@@ -646,6 +696,7 @@
       songStart = audioContext.currentTime;
       lastAuto = null;
       setStatus(`Playing ${files[i].name}`);
+      setLead("file");
       markSource("filesLbl");
     }
     $("audioFiles").onchange = $("audioFiles2").onchange = (e) => {
@@ -690,6 +741,7 @@
       songStart = null;
       lastAuto = null;
       setStatus("Listening to what's playing on this computer.");
+      setLead("capture");
       markSource("listenBtn2");
       stream.getAudioTracks()[0].onended = () => {
         audioActive = false;
@@ -740,6 +792,7 @@
       lastAuto = null;
       const label = stream.getAudioTracks()[0].label;
       setStatus(loopbackName.test(label) ? "Listening to this computer's sound." : "Listening through the microphone.");
+      setLead(loopbackName.test(label) ? "input" : "mic");
       markSource("micBtn");
     }
     $("inputDev").onchange = () => {
