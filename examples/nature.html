@@ -22,13 +22,15 @@
     body.idle { cursor: none; }
 
     /* The panel: a dark veil down the left edge, like credits over a film. */
-    #panel { position: fixed; top: 0; left: 0; bottom: 0; width: 300px; overflow: auto;
+    #panel { position: fixed; top: 0; left: 0; bottom: 0; width: 300px; overflow-x: hidden; overflow-y: auto;
+      scrollbar-width: none;
       padding: 34px 30px 30px 30px; box-sizing: content-box; transition: opacity 1.2s ease; }
     /* A soft veil that fades out well past the text, so it has no visible edge. */
     #veil { position: fixed; top: 0; left: 0; bottom: 0; width: 620px; z-index: 1; pointer-events: none;
       background: linear-gradient(90deg, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.74) 38%, rgba(0,0,0,0.38) 64%, rgba(0,0,0,0.1) 84%, rgba(0,0,0,0) 100%);
       transition: opacity 1.2s ease; }
     body.idle #veil { opacity: 0; }
+    #panel::-webkit-scrollbar { display: none; }
     h1 { font: italic 400 26px/1 var(--serif); letter-spacing: 0.01em; margin: 0 0 30px; }
     .sec { display: grid; grid-template-columns: 58px 1fr; column-gap: 12px; margin-bottom: 22px; }
     .sec > .k { font: italic 14px/22px var(--serif); color: var(--mute); }
@@ -40,7 +42,8 @@
       border-bottom: 1px solid transparent; cursor: pointer; line-height: 20px; }
     .t:hover, .file:hover, .t.on, input:checked + .t { color: var(--ink); border-bottom-color: var(--ink); }
     .t:disabled { opacity: 0.35; cursor: default; border-color: transparent; }
-    .file input, .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .file input { display: none; }
+    .seg input { position: absolute; width: 0; height: 0; margin: 0; opacity: 0; pointer-events: none; }
     .seg { display: contents; }
     .small { font-size: 12px; color: var(--mute); }
     select { appearance: none; font: inherit; font-size: 12px; color: var(--ink); background: none; border: 0;
@@ -652,12 +655,18 @@
       }
       let stream;
       try {
-        stream = await navigator.mediaDevices.getDisplayMedia({
+        // Stay on this page after sharing a tab, instead of jumping to the shared tab.
+        const controller = window.CaptureController ? new CaptureController() : undefined;
+        try { controller && controller.setFocusBehavior("no-focus-change"); } catch {}
+        const asking = navigator.mediaDevices.getDisplayMedia({
           video: true, // required by browsers; the picture is never used
           audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
           systemAudio: "include",
           selfBrowserSurface: "exclude",
+          ...(controller ? { controller } : {}),
         });
+        stream = await asking;
+        try { controller && controller.setFocusBehavior("no-focus-change"); } catch {}
       } catch (err) {
         setStatus("Sharing was cancelled, so there's nothing to listen to yet.", true);
         return;
