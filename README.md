@@ -84,6 +84,18 @@ the classic presets, love the ones you like and hide the ones you don't.
 
 Then open http://localhost:8080/examples/nature.html
 
+**Classic presets that follow the lyrics.** All 395 classic presets were rendered and tagged
+with what they show (`presets/presetTags.json`: moon & orbs, fire, water, space, tunnels,
+spirals, smoke, flowers, forest, geometric…, plus how bright they are and how much they move).
+`presets/presetMatch.js` reads the lyrics for the same pictures and for their feeling, and
+picks presets to match, with the ones you loved first. With timed `.lrc` lyrics, press
+"▶ Song starts now" and a strong picture in the line being sung ("the moon") switches to it.
+
+**Optional local AI.** If [Ollama](https://ollama.com) runs on the same computer
+(e.g. `ollama pull llama3.1:8b`), the page also asks it to read the lyrics
+(`presets/ollamaLyrics.js`): it understands metaphors and marks the lines with a strong picture.
+Nothing leaves your computer; without Ollama it falls back to word matching.
+
 Want to make your own? See [presets/MAKING-PRESETS.md](presets/MAKING-PRESETS.md).
 
 ## Integrations

@@ -120,11 +120,14 @@
         <input id="lyricsFile" type="file" accept=".lrc,.txt,text/plain">
       </label>
       <button id="clearBtn">Clear</button>
+      <button id="syncBtn" title="For timed lyrics: press when the song begins">▶ Song starts now</button>
     </div>
     <div id="themeOut"></div>
+    <p class="hint">Words like <i>moon</i>, <i>fire</i>, <i>sea</i>, <i>stars</i> or <i>road</i> bring up presets that show them; the feeling sets how calm or wild. If <b>Ollama</b> runs on your computer, it reads the lyrics too and understands metaphors.</p>
 
     <h2>What to show</h2>
-    <label class="opt"><input type="radio" name="mode" value="auto" checked> Nature scenes, following the music &amp; lyrics</label>
+    <label class="opt"><input type="radio" name="mode" value="classic" checked> Classic MilkDrop presets, following the music &amp; lyrics</label>
+    <label class="opt"><input type="radio" name="mode" value="auto"> Nature scenes, following the music &amp; lyrics</label>
     <label class="opt"><input type="radio" name="mode" value="video" id="videoMode" disabled> My video or image, with effects</label>
     <label class="opt"><input type="radio" name="mode" value="nature"> Nature scenes, drifting between them</label>
     <label class="opt"><input type="radio" name="mode" value="favourites"> My favourites (nature + presets I loved)</label>
@@ -158,7 +161,9 @@
   <script type="module">
     import butterchurn from "../dist/butterchurn.js";
     import { scenes, buildPreset, videoStyles } from "../presets/nature.js";
-    import { analyseLyrics, entryAt } from "../presets/lyricsTheme.js";
+    import { analyseLyrics, entryAt, parseLrc } from "../presets/lyricsTheme.js";
+    import { lyricTags, lyricFeel, pickPreset, tagLabels, topTag } from "../presets/presetMatch.js";
+    import { findModel, readWithOllama } from "../presets/ollamaLyrics.js";
 
     const BLEND = 5; // seconds of cross-fade between scenes
     const $ = (id) => document.getElementById(id);
@@ -176,6 +181,12 @@
       if (lib && lib.getPresets) Object.assign(pack, lib.getPresets());
     }
     const packNames = Object.keys(pack);
+
+    // What each preset shows (rendered and tagged once: moon & orbs, fire, water, space…).
+    let presetMeta = null;
+    fetch("../presets/presetTags.json").then((r) => r.json()).then((j) => {
+      presetMeta = Object.fromEntries(Object.entries(j).filter(([n]) => pack[n]));
+    }).catch(() => { presetMeta = Object.fromEntries(packNames.map((n) => [n, { t: [], m: 0.5, b: 0.5 }])); });
 
     const store = {
       get(k) { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } },
@@ -313,13 +324,63 @@
       }
       return html;
     }
+    // For the classic presets: what the lyrics picture and how they feel.
+    let lyricInfo = null; // { tags, matches, feel, timed, cues: {lineIndex: tag}, by }
+    function describeClassic(info) {
+      const parts = [];
+      const top = Object.entries(info.tags).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      if (top.length) parts.push("Pictures: <b>" + top.map(([k]) => tagLabels[k] || k).join(", ") + "</b>");
+      if (info.feel && info.feel.mood && info.feel.mood.length) parts.push(`feels <b>${info.feel.mood.join(" & ")}</b>`);
+      let html = parts.join(" · ") || "No clear pictures or feelings found: following the music.";
+      const chips = Object.entries(info.matches || {}).filter(([, w]) => w.length).slice(0, 6)
+        .map(([k, w]) => `<span class="scene-chip">${tagLabels[k] || k}: ${w.slice(0, 4).join(", ")}</span>`);
+      if (chips.length) html += "<br>" + chips.join(" ");
+      if (info.timed.length) html += songStart === null
+        ? "<br>Timed lyrics: press <b>▶ Song starts now</b> when the song begins, and the presets follow each line."
+        : "<br>Following the song line by line.";
+      if (info.by) html += `<br><span class="hint">${info.by}</span>`;
+      return html;
+    }
+    function showThemeOut() {
+      if (mode() === "classic") $("themeOut").innerHTML = lyricInfo ? describeClassic(lyricInfo) : "";
+      else $("themeOut").innerHTML = analysis ? describe(analysis) : "";
+    }
     function analyse() {
       const text = $("lyrics").value.trim();
       analysis = text ? analyseLyrics(text) : null;
-      $("themeOut").innerHTML = analysis ? describe(analysis) : "";
+      lyricInfo = text ? { ...lyricTags(text), feel: lyricFeel(text), timed: parseLrc(text), cues: {} } : null;
+      showThemeOut();
+      if (lyricInfo) askOllama(lyricInfo, text);
       lastAuto = null;
+      if (mode() === "classic" && current) lastSwitch = -Infinity; // pick a fitting preset now
       tick();
     }
+    // If Ollama runs on this computer, let it read the lyrics too (metaphors, feeling, strong lines).
+    async function askOllama(info, text) {
+      const model = await findModel();
+      if (!model || lyricInfo !== info) return;
+      info.by = `Asking ${model} on your computer…`;
+      showThemeOut();
+      const lines = info.timed.length ? info.timed.map((l) => l.text) : text.split(/\r?\n/).filter((l) => l.trim());
+      const ai = await readWithOllama(model, lines, Object.keys(tagLabels));
+      if (lyricInfo !== info) return; // the lyrics changed meanwhile
+      if (!ai) { info.by = `${model} couldn't read these lyrics: using word matching.`; showThemeOut(); return; }
+      const tags = {};
+      for (const [k, v] of Object.entries(info.tags)) tags[k] = 0.4 * v;
+      for (const [k, v] of Object.entries(ai.tags)) tags[k] = (tags[k] || 0) + v;
+      info.tags = tags;
+      info.feel = { motion: ai.motion, bright: ai.bright, mood: ai.mood.length ? ai.mood : (info.feel ? info.feel.mood : []) };
+      if (info.timed.length) info.cues = ai.cues;
+      info.by = `Read by ${model} on your computer.`;
+      showThemeOut();
+      if (mode() === "classic") { lastSwitch = -Infinity; tick(); }
+    }
+    $("syncBtn").onclick = () => {
+      songStart = audioContext.currentTime;
+      if (mode() === "classic") lastSwitch = -Infinity;
+      showThemeOut();
+      tick();
+    };
     $("analyseBtn").onclick = analyse;
     $("clearBtn").onclick = () => { $("lyrics").value = ""; analyse(); };
     $("lyricsFile").onchange = async (e) => {
@@ -346,8 +407,74 @@
       return { scene: entry.scene, intensity: 0.5 * entry.intensity + 0.5 * fromAudio.intensity, lyrics: true };
     }
 
+    // ---- Classic presets chosen by the lyrics and the music ------------------
+    const recent = [];
+    let lastCue = null;
+    let classicWhy = "";
+    let misfitSince = 0;
+
+    function classicWant() {
+      const energy = audioActive ? listen.energy : 0.5;
+      const want = { loved, hidden, recent, tags: {}, motion: energy, bright: 0.25 + 0.5 * listen.bright };
+      let cue = null, line = null;
+      if (!lyricInfo) return { want, cue, line };
+      for (const [k, v] of Object.entries(lyricInfo.tags)) want.tags[k] = 0.6 * v;
+      if (lyricInfo.feel) {
+        want.motion = 0.5 * lyricInfo.feel.motion + 0.5 * energy;
+        want.bright = 0.6 * lyricInfo.feel.bright + 0.4 * want.bright;
+      }
+      const timed = lyricInfo.timed;
+      if (songStart !== null && timed.length) {
+        const t = audioContext.currentTime - songStart;
+        // The part of the song around now counts most.
+        const near = timed.filter((l) => l.time >= t - 6 && l.time <= t + 10).map((l) => l.text).join(" ");
+        for (const [k, v] of Object.entries(lyricTags(near).tags)) want.tags[k] = (want.tags[k] || 0) + 1.2 * v;
+        const lf = lyricFeel(near);
+        if (lf) want.motion = 0.5 * lf.motion + 0.5 * energy;
+        // The line being sung right now: a strong picture in it ("the moon") switches straight to it.
+        let idx = -1;
+        for (let i = 0; i < timed.length; i++) if (timed[i].time <= t + 0.5) idx = i;
+        if (idx >= 0 && t - timed[idx].time < 7) {
+          line = { ...timed[idx], idx };
+          cue = lyricInfo.cues[idx] || topTag(lyricTags(timed[idx].text).tags);
+          if (cue) want.tags[cue] = (want.tags[cue] || 0) + 2.5;
+        }
+      }
+      return { want, cue, line };
+    }
+
+    function classicTick() {
+      if (!presetMeta) return;
+      const { want, cue, line } = classicWant();
+      const now = performance.now();
+      const since = now - lastSwitch;
+      const len = (Number($("cycleLen").value) || 0) * 1000 || Infinity;
+      const meta = current && presetMeta[current.name];
+      const cueKey = cue && line ? `${line.idx}:${cue}` : null;
+      const cueHit = cueKey && cueKey !== lastCue && meta && !meta.t.includes(cue) && since > 8000;
+      // When the music changes character (quiet verse → loud chorus), follow it.
+      const misfit = meta && Math.abs(meta.m - want.motion) > 0.45;
+      if (!misfit) misfitSince = 0; else if (!misfitSince) misfitSince = now;
+      const musicTurn = misfit && now - misfitSince > 5000 && since > 15000;
+
+      if (!meta || since > len || cueHit || musicTurn) {
+        if (cueKey) lastCue = cueKey;
+        const pick = pickPreset(presetMeta, want);
+        if (!pick) return;
+        showName(pick.name);
+        recent.push(pick.name);
+        if (recent.length > 40) recent.shift();
+        classicWhy = pick.why.length ? "shows " + pick.why.map((t) => tagLabels[t] || t).join(", ") : "fits the feel of the music";
+        if (cueHit) classicWhy += ` · for “${line.text}”`;
+        else if (musicTurn) classicWhy += " · the music changed";
+        misfitSince = 0;
+      }
+      $("autoOut").textContent = (audioActive ? `Music energy ${(listen.energy * 100).toFixed(0)}% · ` : "") + classicWhy;
+    }
+
     function tick() {
       if (!visualizer) return;
+      if (mode() === "classic") { classicTick(); return; }
       if (mode() === "video") {
         if (!videoEl) return;
         // The music's energy (and the lyrics' mood) set how strongly the effects move.
@@ -409,6 +536,7 @@
         }
         return;
       }
+      if (mode() === "classic") { lastSwitch = -Infinity; classicTick(); return; }
       if (mode() === "auto") {
         const i = natureKeys.indexOf(current && current.scene);
         showScene(natureKeys[(i + 1) % natureKeys.length], current ? current.intensity || 1 : 1);
@@ -419,8 +547,9 @@
     }
     document.querySelectorAll("input[name=mode]").forEach((r) => r.onchange = () => {
       lastAuto = null;
+      showThemeOut();
       if (!visualizer) return;
-      if (mode() === "auto") tick();
+      if (mode() === "auto" || mode() === "classic") tick();
       else if (!current || !pool().includes(current.name)) next();
     });
 
@@ -436,6 +565,7 @@
       hidden.add(current.name); loved.delete(current.name);
       store.set("bc-nature-hidden", [...hidden]);
       store.set("bc-nature-loved", [...loved]);
+      if (mode() === "classic") { lastSwitch = -Infinity; classicTick(); return; }
       const names = pool().filter((n) => n !== current.name);
       if (names.length) showName(names[Math.floor(Math.random() * names.length)], 1.5);
     }
@@ -468,7 +598,7 @@
       audioContext.resume();
       if (!visualizer) {
         initVisualizer();
-        if (mode() === "auto") tick(); else showName(pool()[0] || natureNames[0], 0);
+        if (mode() === "auto" || mode() === "classic") tick(); else showName(pool()[0] || natureNames[0], 0);
       }
     }
     function stopSources() {
@@ -651,7 +781,7 @@
     wake();
 
     // For automated checks.
-    window.__nature = { get video() { return videoEl; }, showScene, showName, pack, listen, analyse, get current() { return current; } };
+    window.__nature = { get video() { return videoEl; }, get lyricInfo() { return lyricInfo; }, get meta() { return presetMeta; }, classicWant, showScene, showName, pack, listen, analyse, get current() { return current; } };
   </script>
 </body>
 </html>
