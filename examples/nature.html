@@ -36,6 +36,18 @@
     label.opt { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
     .hint { font-size: 12px; color: #7f8f8a; margin-top: 6px; }
 
+    #startOverlay { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px;
+      align-items: center; justify-content: center; text-align: center; padding: 24px;
+      background: radial-gradient(ellipse at center, rgba(10,20,30,0.55), rgba(0,0,0,0.85)); z-index: 5; }
+    #startOverlay.hidden { display: none; }
+    #listenBtn { font-size: 18px; padding: 14px 26px; border-radius: 999px;
+      background: rgba(120,160,255,0.18); border-color: rgba(160,190,255,0.45); }
+    #listenBtn:hover { background: rgba(120,160,255,0.3); }
+    #startOverlay p { max-width: 460px; margin: 0; color: #a9b8b4; font-size: 14px; }
+    #startOverlay .alt { font-size: 13px; color: #7f8f8a; }
+    #startOverlay .alt button, #startOverlay .alt .file { font-size: 13px; padding: 4px 10px; }
+    #status { font-size: 13px; color: #b9c7c2; margin-top: 8px; }
+    #status.warn { color: #ffc38a; }
     #now { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; align-items: center;
       padding: 8px 10px 8px 14px; border-radius: 12px; background: rgba(8, 12, 14, 0.62);
       backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.08);
@@ -48,17 +60,30 @@
 <body>
   <canvas id="canvas"></canvas>
 
+  <div id="startOverlay">
+    <button id="listenBtn">▶ Listen to what's playing</button>
+    <p>Reacts to any music on this computer: Spotify, YouTube, anything.
+      In the window that opens, choose <b>Entire screen</b> and turn on
+      <b>Share system audio</b>, then click <b>Share</b>.
+      Nothing is recorded or sent anywhere; the picture is ignored.</p>
+    <p class="alt">Or: <label class="file">play an audio file…
+      <input id="audioFiles2" type="file" accept="audio/*" multiple></label>
+      <button id="micBtn2">use the microphone</button></p>
+  </div>
+
   <div id="panel">
     <h1>Butterchurn · Nature</h1>
     <p class="sub">Slow, fluid scenes that follow your music and its lyrics.</p>
 
     <h2>Music</h2>
     <div class="row">
+      <button id="listenBtn2">Listen to what's playing</button>
       <label class="file">Play audio files…
         <input id="audioFiles" type="file" accept="audio/*" multiple>
       </label>
       <button id="micBtn">Use microphone</button>
     </div>
+    <div id="status"></div>
 
     <h2>Lyrics or theme</h2>
     <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or just a few words about the song (e.g. 'quiet song about rain and missing someone')."></textarea>
@@ -277,7 +302,15 @@
     let source = null;
     let songStart = null;
 
+    function setStatus(text, warn = false) {
+      $("status").textContent = text;
+      $("status").classList.toggle("warn", warn);
+    }
+
+    let captureStream = null;
+
     function start() {
+      $("startOverlay").classList.add("hidden");
       audioContext.resume();
       if (!visualizer) {
         initVisualizer();
@@ -301,6 +334,53 @@
       lastLyricScene = null;
     }
     $("audioFiles").onchange = (e) => {
+      const files = [...e.target.files];
+      if (files.length) playFiles(files);
+    };
+
+    // Listen to everything the computer is playing (Chrome / Edge).
+    async function listenToSystem() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        setStatus("This browser can't listen to other apps. Please use Chrome or Edge.", true);
+        return;
+      }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true, // required by browsers; the picture is never used
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          systemAudio: "include",
+          selfBrowserSurface: "exclude",
+        });
+      } catch (err) {
+        setStatus("Sharing was cancelled, so there's nothing to listen to yet.", true);
+        return;
+      }
+      if (stream.getAudioTracks().length === 0) {
+        stream.getTracks().forEach((t) => t.stop());
+        start();
+        setStatus("No sound was shared. Click “Listen to what's playing” again and turn on “Share system audio” (or “Share tab audio” for a tab).", true);
+        return;
+      }
+      if (captureStream) captureStream.getTracks().forEach((t) => t.stop());
+      captureStream = stream;
+      // Keep the video track alive (stopping it can end the share) but don't use it.
+      stream.getVideoTracks().forEach((t) => { t.enabled = false; });
+      start();
+      if (source) { source.onended = null; source.stop(); source.disconnect(); source = null; }
+      const input = audioContext.createMediaStreamSource(stream);
+      // Not connected to the speakers: the music is already playing there.
+      visualizer.connectAudio(input);
+      songStart = null;
+      setStatus("Listening to what's playing on this computer.");
+      stream.getAudioTracks()[0].onended = () => {
+        setStatus("Stopped listening. Click “Listen to what's playing” to start again.", true);
+      };
+    }
+    $("listenBtn").onclick = listenToSystem;
+    $("listenBtn2").onclick = listenToSystem;
+    $("micBtn2").onclick = () => $("micBtn").click();
+    $("audioFiles2").onchange = (e) => {
       const files = [...e.target.files];
       if (files.length) playFiles(files);
     };

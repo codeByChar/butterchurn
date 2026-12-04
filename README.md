@@ -70,13 +70,14 @@ if (isButterchurnSupported()) {
 
 `examples/nature.html` is a calm, fluid visualizer built on butterchurn: soft flowing
 scenes (Forest Stream, Deep Water, Northern Lights, Golden Meadow, Midnight Smoke) that
-react gently to the music. Paste a song's lyrics, or timed `.lrc` lyrics, and it picks
+react gently to the music. Click "Listen to what's playing" to visualize any music on the
+computer (Chrome/Edge: share the entire screen with "Share system audio"), or play a file. Paste a song's lyrics, or timed `.lrc` lyrics, and it picks
 scenes that match their imagery, changing with the song's sections. You can also explore
 the classic presets, love the ones you like and hide the ones you don't.
 
     $ pnpm install
     $ pnpm dev-build
-    $ python3 -m http.server 8080
+    $ npx http-server -p 8080 -c-1
 
 Then open http://localhost:8080/examples/nature.html
 
