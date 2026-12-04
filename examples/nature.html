@@ -63,7 +63,8 @@
     textarea:focus { border-left-color: var(--ink); }
     #themeOut { margin-top: 8px; font-size: 12px; color: var(--mute); }
     #themeOut b { font-weight: 400; color: var(--ink); }
-    #syncBtn[hidden] { display: none; }
+    #syncBtn[hidden], #inputRow[hidden] { display: none; }
+    #inputDev { max-width: 200px; text-overflow: ellipsis; }
 
     body:not(.m-video) .media-only { display: none; }
     .media-only { margin-top: 8px; }
@@ -114,7 +115,10 @@
         <div class="line">
           <button id="listenBtn2" class="t src" title="Listen to any music playing on this computer">this computer</button>
           <label class="file src" id="filesLbl" title="Play audio files">files<input id="audioFiles" type="file" accept="audio/*" multiple></label>
-          <button id="micBtn" class="t src">mic</button>
+          <button id="micBtn" class="t src" title="A microphone, or Stereo Mix / a virtual cable: the computer's own sound, without sharing">input</button>
+        </div>
+        <div class="line small" id="inputRow" hidden style="margin-top:6px">
+          <span>from <select id="inputDev"></select></span>
         </div>
         <div id="meter"><div id="meterFill"></div></div>
         <div id="status"></div>
@@ -619,6 +623,7 @@
     }
     function markSource(id) {
       document.querySelectorAll(".src").forEach((el) => el.classList.toggle("on", el.id === id));
+      $("inputRow").hidden = id !== "micBtn" || $("inputDev").options.length < 2;
     }
     function useNode(node) {
       visualizer.connectAudio(node);
@@ -694,10 +699,35 @@
     }
     $("listenBtn").onclick = $("listenBtn2").onclick = listenToSystem;
 
-    async function useMic() {
+    // An input device: a microphone, or the computer's own sound through "Stereo Mix" or a
+    // virtual audio cable. That last way needs no screen sharing, so no sharing bar.
+    const loopbackName = /stereo ?mix|what u hear|wave out|loopback|cable output|voicemeeter|blackhole|soundflower|monitor of/i;
+    async function useMic(deviceId) {
+      if (typeof deviceId !== "string") deviceId = localStorage.getItem("bc-input") || undefined;
+      const clean = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       let stream;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-      catch { setStatus("The microphone wasn't allowed.", true); return; }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { ...clean, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
+      } catch {
+        if (deviceId) { localStorage.removeItem("bc-input"); return useMic(""); } // that device is gone
+        setStatus("The input wasn't allowed.", true);
+        return;
+      }
+      // Now that we may see device names: prefer the computer's own sound if it exists.
+      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications");
+      const usedId = stream.getAudioTracks()[0].getSettings().deviceId;
+      if (!deviceId) {
+        const loop = inputs.find((d) => loopbackName.test(d.label));
+        if (loop && loop.deviceId !== usedId) { stream.getTracks().forEach((t) => t.stop()); return useMic(loop.deviceId); }
+      }
+      $("inputDev").innerHTML = "";
+      for (const d of inputs) {
+        const o = document.createElement("option");
+        o.value = d.deviceId;
+        o.textContent = d.label || "input";
+        $("inputDev").appendChild(o);
+      }
+      $("inputDev").value = usedId;
       start();
       stopSources();
       captureStream = stream;
@@ -708,10 +738,15 @@
       useNode(liveNode);
       songStart = null;
       lastAuto = null;
-      setStatus("Listening through the microphone.");
+      const label = stream.getAudioTracks()[0].label;
+      setStatus(loopbackName.test(label) ? "Listening to this computer's sound." : "Listening through the microphone.");
       markSource("micBtn");
     }
-    $("micBtn").onclick = $("micBtn2").onclick = useMic;
+    $("inputDev").onchange = () => {
+      localStorage.setItem("bc-input", $("inputDev").value);
+      useMic($("inputDev").value);
+    };
+    $("micBtn").onclick = $("micBtn2").onclick = () => useMic();
 
     // Tell the person if nothing is coming through.
     setInterval(() => {
