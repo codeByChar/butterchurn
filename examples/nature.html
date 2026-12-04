@@ -47,6 +47,10 @@
     #startOverlay .alt { font-size: 13px; color: #7f8f8a; }
     #startOverlay .alt button, #startOverlay .alt .file { font-size: 13px; padding: 4px 10px; }
     #status { font-size: 13px; color: #b9c7c2; margin-top: 8px; }
+    #meter { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.08); margin-top: 6px; overflow: hidden; }
+    #meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, #5fd3a0, #ffd27a, #ff7aa8);
+      transition: width 0.1s linear; }
+    #autoOut { font-size: 12px; color: #93a39e; margin-top: 4px; }
     #status.warn { color: #ffc38a; }
     #now { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; align-items: center;
       padding: 8px 10px 8px 14px; border-radius: 12px; background: rgba(8, 12, 14, 0.62);
@@ -64,8 +68,8 @@
     <button id="listenBtn">▶ Listen to what's playing</button>
     <p>Reacts to any music on this computer: Spotify, YouTube, anything.
       In the window that opens, choose <b>Entire screen</b> and turn on
-      <b>Share system audio</b>, then click <b>Share</b>.
-      Nothing is recorded or sent anywhere; the picture is ignored.</p>
+      <b>Share system audio</b> (or pick the tab with your music and turn on <b>Share tab audio</b>),
+      then click <b>Share</b>. Nothing is recorded or sent anywhere; the picture is ignored.</p>
     <p class="alt">Or: <label class="file">play an audio file…
       <input id="audioFiles2" type="file" accept="audio/*" multiple></label>
       <button id="micBtn2">use the microphone</button></p>
@@ -73,7 +77,7 @@
 
   <div id="panel">
     <h1>Butterchurn · Nature</h1>
-    <p class="sub">Slow, fluid scenes that follow your music and its lyrics.</p>
+    <p class="sub">Fluid, living scenes that move with your music and its lyrics.</p>
 
     <h2>Music</h2>
     <div class="row">
@@ -84,22 +88,25 @@
       <button id="micBtn">Use microphone</button>
     </div>
     <div id="status"></div>
+    <div id="meter"><div id="meterFill"></div></div>
+    <div id="autoOut"></div>
 
-    <h2>Lyrics or theme</h2>
-    <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or just a few words about the song (e.g. 'quiet song about rain and missing someone')."></textarea>
+    <h2>Lyrics or theme (optional)</h2>
+    <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or a few words about the song (e.g. 'angry breakup song', 'quiet song about rain'). Without lyrics, scenes follow the music's energy."></textarea>
     <div class="row" style="margin-top:6px">
       <button id="analyseBtn">Read the lyrics</button>
       <label class="file">Load .lrc / .txt…
         <input id="lyricsFile" type="file" accept=".lrc,.txt,text/plain">
       </label>
+      <button id="clearBtn">Clear</button>
     </div>
     <div id="themeOut"></div>
 
     <h2>What to show</h2>
-    <label class="opt"><input type="radio" name="mode" value="lyrics" checked> Nature scenes, following the lyrics</label>
+    <label class="opt"><input type="radio" name="mode" value="auto" checked> Nature scenes, following the music &amp; lyrics</label>
     <label class="opt"><input type="radio" name="mode" value="nature"> Nature scenes, drifting between them</label>
     <label class="opt"><input type="radio" name="mode" value="favourites"> My favourites (nature + presets I loved)</label>
-    <label class="opt"><input type="radio" name="mode" value="explore"> Explore other presets (love or hide them)</label>
+    <label class="opt"><input type="radio" name="mode" value="explore"> Explore MilkDrop presets (love or hide them)</label>
     <div class="row" style="margin-top:6px">
       <span>Change every</span>
       <select id="cycleLen">
@@ -108,6 +115,7 @@
         <option value="90">90 s</option>
         <option value="0">never</option>
       </select>
+      <span class="hint" style="margin:0">(drifting, favourites, explore)</span>
     </div>
     <p class="hint">Keys: <b>→</b> next · <b>L</b> love · <b>H</b> hide this preset forever · <b>F</b> fullscreen.
       The panel fades away when you stop moving the mouse.</p>
@@ -120,42 +128,43 @@
     <button id="nextBtn" title="Next (→)">→</button>
   </div>
 
+  <!-- Classic MilkDrop preset packs (from the repo's dev dependencies). -->
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresets.min.js"></script>
+  <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsExtra.min.js"></script>
+  <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsExtra2.min.js"></script>
+  <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsMD1.min.js"></script>
   <script type="module">
     import butterchurn from "../dist/butterchurn.js";
-    import naturePresets, { scenes } from "../presets/nature.js";
-    import { analyseLyrics, sceneAt } from "../presets/lyricsTheme.js";
+    import { scenes, buildPreset } from "../presets/nature.js";
+    import { analyseLyrics, entryAt } from "../presets/lyricsTheme.js";
 
-    const BLEND = 7; // seconds: long, gentle cross-fades
+    const BLEND = 5; // seconds of cross-fade between scenes
     const $ = (id) => document.getElementById(id);
     const canvas = $("canvas");
+    const sceneLabel = (key) => `🌿 ${scenes[key].name}`;
+    const natureKeys = Object.keys(scenes);
+    const natureNames = natureKeys.map(sceneLabel);
 
-    // ---- Preset library -------------------------------------------------
-    const library = {};
-    for (const [key, p] of Object.entries(naturePresets)) {
-      library[`🌿 ${scenes[key].name}`] = p;
+    // ---- MilkDrop preset library ----------------------------------------
+    const pack = {};
+    for (const g of ["butterchurnPresets", "butterchurnPresetsExtra", "butterchurnPresetsExtra2", "butterchurnPresetsMD1"]) {
+      const lib = window[g];
+      if (lib && lib.getPresets) Object.assign(pack, lib.getPresets());
     }
-    const natureNames = Object.keys(library);
-    const sceneName = (key) => `🌿 ${scenes[key].name}`;
-
-    let packNames = [];
-    if (window.butterchurnPresets) {
-      const pack = window.butterchurnPresets.getPresets();
-      for (const [name, p] of Object.entries(pack)) library[name] = p;
-      packNames = Object.keys(pack);
-    }
+    const packNames = Object.keys(pack);
 
     const store = {
       get(k) { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } },
       set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
     };
-    let loved = new Set(store.get("bc-nature-loved"));
-    let hidden = new Set(store.get("bc-nature-hidden"));
+    const loved = new Set(store.get("bc-nature-loved"));
+    const hidden = new Set(store.get("bc-nature-hidden"));
 
-    // ---- Visualizer -----------------------------------------------------
+    // ---- Visualizer -------------------------------------------------------
     const audioContext = new AudioContext();
     let visualizer = null;
-    let current = null;
+    let current = null; // { name, scene?, intensity? }
+    let lastSwitch = performance.now();
 
     function size() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -175,52 +184,114 @@
       visualizer.setRendererSize(w, h);
     });
 
-    function show(name, blend = BLEND) {
-      if (!library[name] || name === current) return;
-      current = name;
-      visualizer.loadPreset(library[name], blend);
-      $("presetName").textContent = name;
-      $("loveBtn").classList.toggle("on", loved.has(name));
-      $("hideBtn").disabled = natureNames.includes(name);
+    function updateNow() {
+      $("presetName").textContent = current ? current.name : "—";
+      $("loveBtn").classList.toggle("on", !!current && loved.has(current.name));
+      $("hideBtn").disabled = !current || !!current.scene;
+    }
+    function showScene(key, intensity = 1, blend = BLEND) {
+      intensity = Math.round(intensity * 10) / 10;
+      if (current && current.scene === key && Math.abs(current.intensity - intensity) < 0.2) return;
+      current = { name: sceneLabel(key), scene: key, intensity };
+      visualizer.loadPreset(buildPreset(key, { intensity }), blend);
       lastSwitch = performance.now();
+      updateNow();
+    }
+    function showName(name, blend = BLEND) {
+      const key = natureKeys.find((k) => sceneLabel(k) === name);
+      if (key) { showScene(key, 1, blend); return; }
+      if (!pack[name] || (current && current.name === name)) return;
+      current = { name };
+      visualizer.loadPreset(pack[name], blend);
+      lastSwitch = performance.now();
+      updateNow();
     }
 
-    // ---- Lyrics ---------------------------------------------------------
-    let analysis = null;
+    // ---- Listening: our own meter for energy & brightness ------------------
+    const meter = audioContext.createAnalyser();
+    meter.fftSize = 2048;
+    meter.smoothingTimeConstant = 0.6;
+    const timeBuf = new Float32Array(meter.fftSize);
+    const freqBuf = new Uint8Array(meter.frequencyBinCount);
+    // Keep the meter processing even though nothing it carries reaches the speakers.
+    const silent = audioContext.createGain();
+    silent.gain.value = 0;
+    meter.connect(silent).connect(audioContext.destination);
 
+    const listen = { fast: 0, slow: 0, peak: 0.05, bright: 0.5, quietFor: 0, energy: 0.5 };
+    let audioActive = false;
+
+    function sampleAudio() {
+      meter.getFloatTimeDomainData(timeBuf);
+      let sum = 0;
+      for (let i = 0; i < timeBuf.length; i++) sum += timeBuf[i] * timeBuf[i];
+      const rms = Math.sqrt(sum / timeBuf.length);
+      meter.getByteFrequencyData(freqBuf);
+      let wsum = 0, msum = 0;
+      const binHz = audioContext.sampleRate / meter.fftSize;
+      for (let i = 2; i < freqBuf.length; i++) { wsum += freqBuf[i] * i * binHz; msum += freqBuf[i]; }
+      const centroid = msum > 0 ? wsum / msum : 0;
+
+      listen.fast += (rms - listen.fast) * 0.25;
+      listen.slow += (rms - listen.slow) * 0.01;
+      listen.peak = Math.max(listen.peak * 0.9995, listen.fast, 0.02);
+      const bright = Math.min(1, Math.max(0, (centroid - 1200) / 3000));
+      listen.bright += (bright - listen.bright) * 0.02;
+      // Energy of the current passage relative to the loudest part heard so far.
+      const e = Math.min(1, listen.slowWin() / listen.peak);
+      listen.energy += (e - listen.energy) * 0.05;
+
+      $("meterFill").style.width = `${Math.min(100, (listen.fast / listen.peak) * 100)}%`;
+      listen.quietFor = rms < 0.003 ? listen.quietFor + 0.1 : 0;
+    }
+    // A ~6 second window of loudness.
+    listen.win = [];
+    listen.slowWin = () => {
+      listen.win.push(listen.fast);
+      if (listen.win.length > 60) listen.win.shift();
+      return listen.win.reduce((a, b) => a + b, 0) / listen.win.length;
+    };
+    setInterval(() => { if (audioActive) sampleAudio(); }, 100);
+
+    // Pick a scene from the music itself when there are no lyrics.
+    function sceneFromAudio() {
+      const e = listen.energy;
+      const b = listen.bright;
+      let scene;
+      if (e > 0.62) scene = b > 0.45 ? "golden" : "ember";
+      else if (e > 0.38) scene = b > 0.55 ? "water" : b > 0.35 ? "forest" : "smoke";
+      else scene = b > 0.5 ? "forest" : "night";
+      return { scene, intensity: 0.75 + 0.6 * e };
+    }
+
+    // ---- Lyrics ------------------------------------------------------------
+    let analysis = null;
+    let songStart = null;
+
+    function describe(a) {
+      let html = `Scene: <b>${scenes[a.scene].name}</b>`;
+      if (a.mood.length) html += ` · feels <b>${a.mood.join(" & ")}</b>`;
+      html += ` · intensity ${a.intensity.toFixed(1)}`;
+      const chips = [];
+      for (const k of Object.keys(a.matches)) {
+        if (a.matches[k].length) chips.push(`<span class="scene-chip">${scenes[k] ? scenes[k].name : k}: ${a.matches[k].slice(0, 4).join(", ")}</span>`);
+      }
+      if (chips.length) html += "<br>" + chips.slice(0, 5).join(" ");
+      if (a.timeline.length > 1) {
+        const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+        html += "<br>Follows the song: " + a.timeline.map((e) => `${fmt(e.time)} ${scenes[e.scene].name}`).join(" → ");
+      }
+      return html;
+    }
     function analyse() {
       const text = $("lyrics").value.trim();
-      if (!text) { analysis = null; $("themeOut").textContent = ""; return; }
-      analysis = analyseLyrics(text);
-      const top = Object.entries(analysis.scores)
-        .filter(([, v]) => v > 0)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3);
-      let html = `Theme: <b>${scenes[analysis.theme].name}</b>`;
-      if (top.length) {
-        html += "<br>" + top.map(([k]) =>
-          `<span class="scene-chip">${scenes[k].name}: ${analysis.matches[k].slice(0, 5).join(", ")}</span>`).join(" ");
-      } else {
-        html += "<br><span class='hint'>No nature imagery found, so starting with Midnight Smoke.</span>";
-      }
-      if (analysis.timeline.length > 1) {
-        const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-        html += "<br>Follows the song: " + analysis.timeline
-          .map((e) => `${fmt(e.time)} ${scenes[e.scene].name}`).join(" → ");
-      }
-      $("themeOut").innerHTML = html;
-      if (visualizer && mode() === "lyrics") show(sceneName(currentLyricScene()));
+      analysis = text ? analyseLyrics(text) : null;
+      $("themeOut").innerHTML = analysis ? describe(analysis) : "";
+      lastAuto = null;
+      tick();
     }
-
-    function currentLyricScene() {
-      if (!analysis) return "smoke";
-      if (songStart !== null && analysis.timeline.length > 1) {
-        return sceneAt(analysis.timeline, audioContext.currentTime - songStart) || analysis.theme;
-      }
-      return analysis.theme;
-    }
-
     $("analyseBtn").onclick = analyse;
+    $("clearBtn").onclick = () => { $("lyrics").value = ""; analyse(); };
     $("lyricsFile").onchange = async (e) => {
       const f = e.target.files[0];
       if (!f) return;
@@ -228,62 +299,87 @@
       analyse();
     };
 
-    // ---- Choosing what to show -----------------------------------------
+    // ---- Deciding what to show ------------------------------------------------
     const mode = () => document.querySelector("input[name=mode]:checked").value;
-    let lastSwitch = performance.now();
+    let lastAuto = null;
+    let pendingAuto = null;
+    let pendingSince = 0;
+
+    function autoChoice() {
+      const fromAudio = sceneFromAudio();
+      if (!analysis) return fromAudio;
+      let entry = { scene: analysis.scene, intensity: analysis.intensity };
+      if (songStart !== null && analysis.timeline.length > 1) {
+        entry = entryAt(analysis.timeline, audioContext.currentTime - songStart) || entry;
+      }
+      // Lyrics choose the scene; the music's energy still shapes the intensity.
+      return { scene: entry.scene, intensity: 0.5 * entry.intensity + 0.5 * fromAudio.intensity, lyrics: true };
+    }
+
+    function tick() {
+      if (!visualizer) return;
+      if (mode() === "auto") {
+        const c = autoChoice();
+        $("autoOut").textContent = audioActive
+          ? `Music energy ${(listen.energy * 100).toFixed(0)}% · ${listen.bright > 0.5 ? "bright" : "deep"} sound`
+            + (c.lyrics ? " · scene chosen by the lyrics" : " · scene chosen by the music")
+          : "";
+        const key = `${c.scene}@${Math.round(c.intensity * 5) / 5}`;
+        if (key === lastAuto) { pendingAuto = null; return; }
+        if (lastAuto === null || c.lyrics && lastAuto.split("@")[0] !== c.scene) {
+          lastAuto = key; showScene(c.scene, c.intensity); return;
+        }
+        // Music-led changes wait until the new feel has lasted a while.
+        if (pendingAuto !== key) { pendingAuto = key; pendingSince = performance.now(); return; }
+        const sinceSwitch = performance.now() - lastSwitch;
+        if (performance.now() - pendingSince > 6000 && sinceSwitch > 20000) {
+          lastAuto = key; pendingAuto = null; showScene(c.scene, c.intensity);
+        }
+        return;
+      }
+      const len = Number($("cycleLen").value) * 1000;
+      if (len > 0 && performance.now() - lastSwitch > len) next();
+    }
+    setInterval(tick, 500);
 
     function pool() {
       switch (mode()) {
         case "nature": return natureNames;
-        case "favourites": return [...natureNames, ...[...loved].filter((n) => library[n])];
+        case "favourites": return [...natureNames, ...[...loved].filter((n) => pack[n])];
         case "explore": return packNames.filter((n) => !hidden.has(n) && !loved.has(n));
         default: return natureNames;
       }
     }
     function next() {
-      if (mode() === "lyrics") {
-        // Step to the next nature scene, but lyrics will steer it back on the next section.
-        const i = natureNames.indexOf(current);
-        show(natureNames[(i + 1) % natureNames.length]);
+      if (mode() === "auto") {
+        const i = natureKeys.indexOf(current && current.scene);
+        showScene(natureKeys[(i + 1) % natureKeys.length], current ? current.intensity || 1 : 1);
         return;
       }
-      const names = pool().filter((n) => n !== current);
-      if (names.length) show(names[Math.floor(Math.random() * names.length)]);
+      const names = pool().filter((n) => !current || n !== current.name);
+      if (names.length) showName(names[Math.floor(Math.random() * names.length)]);
     }
-
-    let lastLyricScene = null;
-    setInterval(() => {
-      if (!visualizer) return;
-      if (mode() === "lyrics") {
-        const s = currentLyricScene();
-        if (s !== lastLyricScene) { lastLyricScene = s; show(sceneName(s)); }
-        return;
-      }
-      const len = Number($("cycleLen").value) * 1000;
-      if (len > 0 && performance.now() - lastSwitch > len) next();
-    }, 500);
-
     document.querySelectorAll("input[name=mode]").forEach((r) => r.onchange = () => {
-      lastLyricScene = null;
+      lastAuto = null;
       if (!visualizer) return;
-      if (mode() === "lyrics") show(sceneName(currentLyricScene()));
-      else if (!pool().includes(current)) next();
+      if (mode() === "auto") tick();
+      else if (!current || !pool().includes(current.name)) next();
     });
 
-    // ---- Love / hide ---------------------------------------------------
+    // ---- Love / hide -----------------------------------------------------------
     function toggleLove() {
       if (!current) return;
-      if (loved.has(current)) loved.delete(current); else loved.add(current);
+      if (loved.has(current.name)) loved.delete(current.name); else loved.add(current.name);
       store.set("bc-nature-loved", [...loved]);
-      $("loveBtn").classList.toggle("on", loved.has(current));
+      updateNow();
     }
     function hideCurrent() {
-      if (!current || natureNames.includes(current)) return;
-      hidden.add(current); loved.delete(current);
+      if (!current || current.scene) return;
+      hidden.add(current.name); loved.delete(current.name);
       store.set("bc-nature-hidden", [...hidden]);
       store.set("bc-nature-loved", [...loved]);
-      const names = pool().filter((n) => n !== current);
-      if (names.length) show(names[Math.floor(Math.random() * names.length)], 2);
+      const names = pool().filter((n) => n !== current.name);
+      if (names.length) showName(names[Math.floor(Math.random() * names.length)], 1.5);
     }
     $("loveBtn").onclick = toggleLove;
     $("hideBtn").onclick = hideCurrent;
@@ -298,47 +394,57 @@
       }
     });
 
-    // ---- Audio ---------------------------------------------------------
+    // ---- Audio sources -------------------------------------------------------
     let source = null;
-    let songStart = null;
+    let captureStream = null;
+    let liveNode = null;
 
+    let okStatus = "";
     function setStatus(text, warn = false) {
+      if (!warn) okStatus = text;
       $("status").textContent = text;
       $("status").classList.toggle("warn", warn);
     }
-
-    let captureStream = null;
-
     function start() {
       $("startOverlay").classList.add("hidden");
       audioContext.resume();
       if (!visualizer) {
         initVisualizer();
-        if (mode() === "lyrics") show(sceneName(currentLyricScene()), 0);
-        else show(pool()[0] || natureNames[0], 0);
+        if (mode() === "auto") tick(); else showName(pool()[0] || natureNames[0], 0);
       }
+    }
+    function stopSources() {
+      if (source) { source.onended = null; try { source.stop(); } catch {} source.disconnect(); source = null; }
+      if (liveNode) { liveNode.disconnect(); liveNode = null; }
+      if (captureStream) { captureStream.getTracks().forEach((t) => t.stop()); captureStream = null; }
+    }
+    function useNode(node) {
+      visualizer.connectAudio(node);
+      node.connect(meter);
+      audioActive = true;
+      listen.peak = 0.05; listen.win = [];
     }
 
     async function playFiles(files, i = 0) {
       if (i >= files.length) { songStart = null; return; }
       start();
       const buf = await audioContext.decodeAudioData(await files[i].arrayBuffer());
-      if (source) { source.onended = null; source.stop(); source.disconnect(); }
+      stopSources();
       source = audioContext.createBufferSource();
       source.buffer = buf;
       source.connect(audioContext.destination);
-      visualizer.connectAudio(source);
+      useNode(source);
       source.onended = () => playFiles(files, i + 1);
       source.start();
       songStart = audioContext.currentTime;
-      lastLyricScene = null;
+      lastAuto = null;
+      setStatus(`Playing ${files[i].name}`);
     }
-    $("audioFiles").onchange = (e) => {
+    $("audioFiles").onchange = $("audioFiles2").onchange = (e) => {
       const files = [...e.target.files];
       if (files.length) playFiles(files);
     };
 
-    // Listen to everything the computer is playing (Chrome / Edge).
     async function listenToSystem() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
         setStatus("This browser can't listen to other apps. Please use Chrome or Edge.", true);
@@ -356,47 +462,55 @@
         setStatus("Sharing was cancelled, so there's nothing to listen to yet.", true);
         return;
       }
+      start();
       if (stream.getAudioTracks().length === 0) {
         stream.getTracks().forEach((t) => t.stop());
-        start();
-        setStatus("No sound was shared. Click “Listen to what's playing” again and turn on “Share system audio” (or “Share tab audio” for a tab).", true);
+        setStatus("No sound was shared. Click “Listen to what's playing” again and turn on “Share system audio” (or “Share tab audio”).", true);
         return;
       }
-      if (captureStream) captureStream.getTracks().forEach((t) => t.stop());
+      stopSources();
       captureStream = stream;
-      // Keep the video track alive (stopping it can end the share) but don't use it.
-      stream.getVideoTracks().forEach((t) => { t.enabled = false; });
-      start();
-      if (source) { source.onended = null; source.stop(); source.disconnect(); source = null; }
-      const input = audioContext.createMediaStreamSource(stream);
-      // Not connected to the speakers: the music is already playing there.
-      visualizer.connectAudio(input);
+      stream.getVideoTracks().forEach((t) => { t.enabled = false; }); // keep alive, never used
+      liveNode = audioContext.createMediaStreamSource(stream);
+      useNode(liveNode); // not sent to the speakers: the music is already playing there
       songStart = null;
+      lastAuto = null;
       setStatus("Listening to what's playing on this computer.");
       stream.getAudioTracks()[0].onended = () => {
+        audioActive = false;
         setStatus("Stopped listening. Click “Listen to what's playing” to start again.", true);
       };
     }
-    $("listenBtn").onclick = listenToSystem;
-    $("listenBtn2").onclick = listenToSystem;
-    $("micBtn2").onclick = () => $("micBtn").click();
-    $("audioFiles2").onchange = (e) => {
-      const files = [...e.target.files];
-      if (files.length) playFiles(files);
-    };
+    $("listenBtn").onclick = $("listenBtn2").onclick = listenToSystem;
 
-    $("micBtn").onclick = async () => {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    async function useMic() {
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch { setStatus("The microphone wasn't allowed.", true); return; }
       start();
+      stopSources();
+      captureStream = stream;
       const mic = audioContext.createMediaStreamSource(stream);
-      const gain = audioContext.createGain();
-      gain.gain.value = 1.25;
-      mic.connect(gain);
-      visualizer.connectAudio(gain);
-      songStart = null; // live input: we can't know the song position
-    };
+      liveNode = audioContext.createGain();
+      liveNode.gain.value = 1.25;
+      mic.connect(liveNode);
+      useNode(liveNode);
+      songStart = null;
+      lastAuto = null;
+      setStatus("Listening through the microphone.");
+    }
+    $("micBtn").onclick = $("micBtn2").onclick = useMic;
 
-    // ---- Fade the UI when idle ------------------------------------------
+    // Tell the person if nothing is coming through.
+    setInterval(() => {
+      if (audioActive && listen.quietFor > 6 && !$("status").classList.contains("warn")) {
+        setStatus("Not hearing anything yet. Is music playing, and was “Share audio” turned on?", true);
+      } else if (audioActive && listen.quietFor === 0 && $("status").classList.contains("warn") && okStatus) {
+        setStatus(okStatus);
+      }
+    }, 1000);
+
+    // ---- Fade the UI when idle ------------------------------------------------
     let idleTimer;
     function wake() {
       document.body.classList.remove("idle");
@@ -409,7 +523,7 @@
     wake();
 
     // For automated checks.
-    window.__nature = { show, start, library, analyse };
+    window.__nature = { showScene, showName, pack, listen, analyse, get current() { return current; } };
   </script>
 </body>
 </html>

@@ -81,6 +81,8 @@ the classic presets, love the ones you like and hide the ones you don't.
 
 Then open http://localhost:8080/examples/nature.html
 
+Want to make your own? See [presets/MAKING-PRESETS.md](presets/MAKING-PRESETS.md).
+
 ## Integrations
 * [Webamp](https://github.com/captbaritone/webamp), the fantastic reimplementation of Winamp 2.9 in HTML5 and Javascript, built by [captbaritone](https://github.com/captbaritone)
 * [Butterchurn Extension](https://chrome.google.com/webstore/detail/butterchurn-music-visuali/jfdmelgfepjcmlljpdeajbiiibkehnih), use Butterchurn to visualize the audio from any page
