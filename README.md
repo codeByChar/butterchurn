@@ -66,6 +66,20 @@ if (isButterchurnSupported()) {
 }
 ```
 
+## Nature scenes (local example)
+
+`examples/nature.html` is a calm, fluid visualizer built on butterchurn: soft flowing
+scenes (Forest Stream, Deep Water, Northern Lights, Golden Meadow, Midnight Smoke) that
+react gently to the music. Paste a song's lyrics, or timed `.lrc` lyrics, and it picks
+scenes that match their imagery, changing with the song's sections. You can also explore
+the classic presets, love the ones you like and hide the ones you don't.
+
+    $ pnpm install
+    $ pnpm dev-build
+    $ python3 -m http.server 8080
+
+Then open http://localhost:8080/examples/nature.html
+
 ## Integrations
 * [Webamp](https://github.com/captbaritone/webamp), the fantastic reimplementation of Winamp 2.9 in HTML5 and Javascript, built by [captbaritone](https://github.com/captbaritone)
 * [Butterchurn Extension](https://chrome.google.com/webstore/detail/butterchurn-music-visuali/jfdmelgfepjcmlljpdeajbiiibkehnih), use Butterchurn to visualize the audio from any page

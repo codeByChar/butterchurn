@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Butterchurn · Nature</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
+      font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe6e3; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    #panel { position: fixed; top: 16px; left: 16px; width: 340px; max-height: calc(100% - 32px);
+      overflow: auto; padding: 16px; border-radius: 14px; background: rgba(8, 12, 14, 0.72);
+      backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.08);
+      transition: opacity 1.2s ease; }
+    body.idle #panel, body.idle #now { opacity: 0; pointer-events: none; }
+    body.idle { cursor: none; }
+    h1 { font-size: 16px; font-weight: 600; margin: 0 0 2px; }
+    .sub { color: #93a39e; margin: 0 0 14px; font-size: 13px; }
+    h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #93a39e;
+      font-weight: 600; margin: 16px 0 6px; }
+    button, select, .file { font: inherit; color: inherit; background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+    button:hover, .file:hover { background: rgba(255,255,255,0.12); }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .file input { display: none; }
+    textarea { width: 100%; box-sizing: border-box; height: 96px; resize: vertical; font: inherit;
+      font-size: 13px; color: inherit; background: rgba(0,0,0,0.35); border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12); padding: 8px; }
+    #themeOut { font-size: 13px; color: #b9c7c2; margin-top: 8px; }
+    #themeOut b { color: #fff; }
+    .scene-chip { display: inline-block; padding: 1px 8px; border-radius: 99px; margin: 2px 2px 0 0;
+      background: rgba(255,255,255,0.08); font-size: 12px; }
+    label.opt { display: flex; gap: 8px; align-items: center; margin: 4px 0; cursor: pointer; }
+    .hint { font-size: 12px; color: #7f8f8a; margin-top: 6px; }
+
+    #now { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; align-items: center;
+      padding: 8px 10px 8px 14px; border-radius: 12px; background: rgba(8, 12, 14, 0.62);
+      backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.08);
+      transition: opacity 1.2s ease; max-width: calc(100% - 32px); }
+    #presetName { max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: 13px; color: #c9d4d0; }
+    #loveBtn.on { color: #ff8fb8; border-color: rgba(255,143,184,0.5); }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="panel">
+    <h1>Butterchurn · Nature</h1>
+    <p class="sub">Slow, fluid scenes that follow your music and its lyrics.</p>
+
+    <h2>Music</h2>
+    <div class="row">
+      <label class="file">Play audio files…
+        <input id="audioFiles" type="file" accept="audio/*" multiple>
+      </label>
+      <button id="micBtn">Use microphone</button>
+    </div>
+
+    <h2>Lyrics or theme</h2>
+    <textarea id="lyrics" placeholder="Paste the lyrics, timed .lrc lyrics, or just a few words about the song (e.g. 'quiet song about rain and missing someone')."></textarea>
+    <div class="row" style="margin-top:6px">
+      <button id="analyseBtn">Read the lyrics</button>
+      <label class="file">Load .lrc / .txt…
+        <input id="lyricsFile" type="file" accept=".lrc,.txt,text/plain">
+      </label>
+    </div>
+    <div id="themeOut"></div>
+
+    <h2>What to show</h2>
+    <label class="opt"><input type="radio" name="mode" value="lyrics" checked> Nature scenes, following the lyrics</label>
+    <label class="opt"><input type="radio" name="mode" value="nature"> Nature scenes, drifting between them</label>
+    <label class="opt"><input type="radio" name="mode" value="favourites"> My favourites (nature + presets I loved)</label>
+    <label class="opt"><input type="radio" name="mode" value="explore"> Explore other presets (love or hide them)</label>
+    <div class="row" style="margin-top:6px">
+      <span>Change every</span>
+      <select id="cycleLen">
+        <option value="20">20 s</option>
+        <option value="40" selected>40 s</option>
+        <option value="90">90 s</option>
+        <option value="0">never</option>
+      </select>
+    </div>
+    <p class="hint">Keys: <b>→</b> next · <b>L</b> love · <b>H</b> hide this preset forever · <b>F</b> fullscreen.
+      The panel fades away when you stop moving the mouse.</p>
+  </div>
+
+  <div id="now">
+    <span id="presetName">—</span>
+    <button id="loveBtn" title="Love (L)">♥</button>
+    <button id="hideBtn" title="Never show again (H)">✕</button>
+    <button id="nextBtn" title="Next (→)">→</button>
+  </div>
+
+  <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresets.min.js"></script>
+  <script type="module">
+    import butterchurn from "../dist/butterchurn.js";
+    import naturePresets, { scenes } from "../presets/nature.js";
+    import { analyseLyrics, sceneAt } from "../presets/lyricsTheme.js";
+
+    const BLEND = 7; // seconds: long, gentle cross-fades
+    const $ = (id) => document.getElementById(id);
+    const canvas = $("canvas");
+
+    // ---- Preset library -------------------------------------------------
+    const library = {};
+    for (const [key, p] of Object.entries(naturePresets)) {
+      library[`🌿 ${scenes[key].name}`] = p;
+    }
+    const natureNames = Object.keys(library);
+    const sceneName = (key) => `🌿 ${scenes[key].name}`;
+
+    let packNames = [];
+    if (window.butterchurnPresets) {
+      const pack = window.butterchurnPresets.getPresets();
+      for (const [name, p] of Object.entries(pack)) library[name] = p;
+      packNames = Object.keys(pack);
+    }
+
+    const store = {
+      get(k) { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } },
+      set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+    };
+    let loved = new Set(store.get("bc-nature-loved"));
+    let hidden = new Set(store.get("bc-nature-hidden"));
+
+    // ---- Visualizer -----------------------------------------------------
+    const audioContext = new AudioContext();
+    let visualizer = null;
+    let current = null;
+
+    function size() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(window.innerWidth * dpr);
+      const h = Math.round(window.innerHeight * dpr);
+      canvas.width = w; canvas.height = h;
+      return { w, h };
+    }
+    function initVisualizer() {
+      const { w, h } = size();
+      visualizer = butterchurn.createVisualizer(audioContext, canvas, { width: w, height: h, pixelRatio: 1 });
+      (function loop() { visualizer.render(); requestAnimationFrame(loop); })();
+    }
+    window.addEventListener("resize", () => {
+      if (!visualizer) return;
+      const { w, h } = size();
+      visualizer.setRendererSize(w, h);
+    });
+
+    function show(name, blend = BLEND) {
+      if (!library[name] || name === current) return;
+      current = name;
+      visualizer.loadPreset(library[name], blend);
+      $("presetName").textContent = name;
+      $("loveBtn").classList.toggle("on", loved.has(name));
+      $("hideBtn").disabled = natureNames.includes(name);
+      lastSwitch = performance.now();
+    }
+
+    // ---- Lyrics ---------------------------------------------------------
+    let analysis = null;
+
+    function analyse() {
+      const text = $("lyrics").value.trim();
+      if (!text) { analysis = null; $("themeOut").textContent = ""; return; }
+      analysis = analyseLyrics(text);
+      const top = Object.entries(analysis.scores)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3);
+      let html = `Theme: <b>${scenes[analysis.theme].name}</b>`;
+      if (top.length) {
+        html += "<br>" + top.map(([k]) =>
+          `<span class="scene-chip">${scenes[k].name}: ${analysis.matches[k].slice(0, 5).join(", ")}</span>`).join(" ");
+      } else {
+        html += "<br><span class='hint'>No nature imagery found, so starting with Midnight Smoke.</span>";
+      }
+      if (analysis.timeline.length > 1) {
+        const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+        html += "<br>Follows the song: " + analysis.timeline
+          .map((e) => `${fmt(e.time)} ${scenes[e.scene].name}`).join(" → ");
+      }
+      $("themeOut").innerHTML = html;
+      if (visualizer && mode() === "lyrics") show(sceneName(currentLyricScene()));
+    }
+
+    function currentLyricScene() {
+      if (!analysis) return "smoke";
+      if (songStart !== null && analysis.timeline.length > 1) {
+        return sceneAt(analysis.timeline, audioContext.currentTime - songStart) || analysis.theme;
+      }
+      return analysis.theme;
+    }
+
+    $("analyseBtn").onclick = analyse;
+    $("lyricsFile").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      $("lyrics").value = await f.text();
+      analyse();
+    };
+
+    // ---- Choosing what to show -----------------------------------------
+    const mode = () => document.querySelector("input[name=mode]:checked").value;
+    let lastSwitch = performance.now();
+
+    function pool() {
+      switch (mode()) {
+        case "nature": return natureNames;
+        case "favourites": return [...natureNames, ...[...loved].filter((n) => library[n])];
+        case "explore": return packNames.filter((n) => !hidden.has(n) && !loved.has(n));
+        default: return natureNames;
+      }
+    }
+    function next() {
+      if (mode() === "lyrics") {
+        // Step to the next nature scene, but lyrics will steer it back on the next section.
+        const i = natureNames.indexOf(current);
+        show(natureNames[(i + 1) % natureNames.length]);
+        return;
+      }
+      const names = pool().filter((n) => n !== current);
+      if (names.length) show(names[Math.floor(Math.random() * names.length)]);
+    }
+
+    let lastLyricScene = null;
+    setInterval(() => {
+      if (!visualizer) return;
+      if (mode() === "lyrics") {
+        const s = currentLyricScene();
+        if (s !== lastLyricScene) { lastLyricScene = s; show(sceneName(s)); }
+        return;
+      }
+      const len = Number($("cycleLen").value) * 1000;
+      if (len > 0 && performance.now() - lastSwitch > len) next();
+    }, 500);
+
+    document.querySelectorAll("input[name=mode]").forEach((r) => r.onchange = () => {
+      lastLyricScene = null;
+      if (!visualizer) return;
+      if (mode() === "lyrics") show(sceneName(currentLyricScene()));
+      else if (!pool().includes(current)) next();
+    });
+
+    // ---- Love / hide ---------------------------------------------------
+    function toggleLove() {
+      if (!current) return;
+      if (loved.has(current)) loved.delete(current); else loved.add(current);
+      store.set("bc-nature-loved", [...loved]);
+      $("loveBtn").classList.toggle("on", loved.has(current));
+    }
+    function hideCurrent() {
+      if (!current || natureNames.includes(current)) return;
+      hidden.add(current); loved.delete(current);
+      store.set("bc-nature-hidden", [...hidden]);
+      store.set("bc-nature-loved", [...loved]);
+      const names = pool().filter((n) => n !== current);
+      if (names.length) show(names[Math.floor(Math.random() * names.length)], 2);
+    }
+    $("loveBtn").onclick = toggleLove;
+    $("hideBtn").onclick = hideCurrent;
+    $("nextBtn").onclick = next;
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "TEXTAREA") return;
+      if (e.key === "ArrowRight") next();
+      else if (e.key === "l" || e.key === "L") toggleLove();
+      else if (e.key === "h" || e.key === "H") hideCurrent();
+      else if (e.key === "f" || e.key === "F") {
+        if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
+      }
+    });
+
+    // ---- Audio ---------------------------------------------------------
+    let source = null;
+    let songStart = null;
+
+    function start() {
+      audioContext.resume();
+      if (!visualizer) {
+        initVisualizer();
+        if (mode() === "lyrics") show(sceneName(currentLyricScene()), 0);
+        else show(pool()[0] || natureNames[0], 0);
+      }
+    }
+
+    async function playFiles(files, i = 0) {
+      if (i >= files.length) { songStart = null; return; }
+      start();
+      const buf = await audioContext.decodeAudioData(await files[i].arrayBuffer());
+      if (source) { source.onended = null; source.stop(); source.disconnect(); }
+      source = audioContext.createBufferSource();
+      source.buffer = buf;
+      source.connect(audioContext.destination);
+      visualizer.connectAudio(source);
+      source.onended = () => playFiles(files, i + 1);
+      source.start();
+      songStart = audioContext.currentTime;
+      lastLyricScene = null;
+    }
+    $("audioFiles").onchange = (e) => {
+      const files = [...e.target.files];
+      if (files.length) playFiles(files);
+    };
+
+    $("micBtn").onclick = async () => {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      start();
+      const mic = audioContext.createMediaStreamSource(stream);
+      const gain = audioContext.createGain();
+      gain.gain.value = 1.25;
+      mic.connect(gain);
+      visualizer.connectAudio(gain);
+      songStart = null; // live input: we can't know the song position
+    };
+
+    // ---- Fade the UI when idle ------------------------------------------
+    let idleTimer;
+    function wake() {
+      document.body.classList.remove("idle");
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (visualizer && !document.activeElement.matches("textarea")) document.body.classList.add("idle");
+      }, 3500);
+    }
+    ["mousemove", "keydown", "pointerdown"].forEach((ev) => window.addEventListener(ev, wake));
+    wake();
+
+    // For automated checks.
+    window.__nature = { show, start, library, analyse };
+  </script>
+</body>
+</html>
