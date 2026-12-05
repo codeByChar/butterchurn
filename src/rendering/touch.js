@@ -37,7 +37,7 @@ export default class Touch {
       spread: 0.1, // how much motion spreads to the neighbours each frame
       grip: 0.9, // how firmly the liquid under a finger follows it
       gain: 1.5, // the liquid moves a bit more than the finger: it feels lively
-      bend: 6, // how far the finished image bends with the liquid (0 = off)
+      bend: 2.5, // how far the finished image bends with the liquid (0 = off)
     };
     this.createShader();
     this.createBendShader();
