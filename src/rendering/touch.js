@@ -19,7 +19,7 @@ import ShaderUtils from "./shaders/shaderUtils";
  *   color, paint   soft light added at the touch ([r,g,b], 0..1)
  */
 const MAX_TOUCHES = 10;
-const CELLS = 40; // grid cells along the shorter screen side
+const CELLS = 56; // grid cells along the shorter screen side
 
 export default class Touch {
   constructor(gl) {
@@ -34,7 +34,7 @@ export default class Touch {
     // How the liquid behaves; a page can change these.
     this.settings = {
       calm: 0.965, // how much motion is left after each frame (closer to 1 = flows longer)
-      spread: 0.18, // how much motion spreads to the neighbours each frame
+      spread: 0.1, // how much motion spreads to the neighbours each frame
       grip: 0.9, // how firmly the liquid under a finger follows it
       gain: 1.15, // the liquid moves a bit more than the finger: it feels lively
     };

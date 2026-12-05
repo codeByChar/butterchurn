@@ -72,7 +72,7 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v5";
+    const BUILD = "v6";
     function report(msg) {
       if (window.__playing) return;
       const el = document.getElementById("err");
@@ -166,7 +166,7 @@
       canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
       // A finer warp grid in the screen's shape, so smears look smooth on a tall phone.
       if (viz) {
-        const cells = 2600, aspect = r.width / r.height;
+        const cells = 3600, aspect = r.width / r.height;
         viz.setInternalMeshSize(Math.round(Math.sqrt(cells * aspect)), Math.round(Math.sqrt(cells / aspect)));
       }
       return [canvas.width, canvas.height];
@@ -297,8 +297,8 @@
         q.px = q.x; q.py = q.y;
         const speed = Math.hypot(q.vx, q.vy);
         touches.push({
-          x: q.x, y: q.y, vx: q.vx, vy: q.vy, radius: 0.15, hold: true,
-          burst: q.fresh ? 0.014 : 0, // landing: a ripple like a drop
+          x: q.x, y: q.y, vx: q.vx, vy: q.vy, radius: 0.08, hold: true,
+          burst: q.fresh ? 0.01 : 0, // landing: a ripple like a drop
           paint: paintOn ? Math.min(0.55, 0.05 + speed * 16) : 0,
           color: hsl((hue + q.x * 0.15) % 1, 0.85, 0.55),
         });
