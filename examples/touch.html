@@ -20,9 +20,10 @@
       font: 13px/1.4 var(--sans); overscroll-behavior: none; }
     body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent; }
-    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    /* Home-screen apps on iPhone report the page as shorter than the screen; lvh is the full height. */
+    canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; display: block; touch-action: none; }
 
-    #start { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: center;
+    #start { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; height: 100lvh; box-sizing: border-box; z-index: 5; display: flex; flex-direction: column; justify-content: center;
       padding: 0 12vw; background: #000; cursor: pointer; }
     #start h1 { font: italic 400 44px/1.1 var(--serif); margin: 0 0 14px; }
     #start p { margin: 0; color: var(--mute); max-width: 420px; }
@@ -65,6 +66,7 @@
     <button id="next" title="Next (or double-tap)">→</button>
   </div>
   <div id="name"></div>
+  <label id="tick" style="position:fixed;left:-99px;top:0;opacity:0"><input type="checkbox" switch></label>
   <pre id="diag"></pre>
 
   <script>
@@ -159,7 +161,13 @@
     let viz = null;
     function size() {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+      const r = canvas.getBoundingClientRect();
+      canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+      // A finer warp grid in the screen's shape, so smears look smooth on a tall phone.
+      if (viz) {
+        const cells = 2600, aspect = r.width / r.height;
+        viz.setInternalMeshSize(Math.round(Math.sqrt(cells * aspect)), Math.round(Math.sqrt(cells / aspect)));
+      }
       return [canvas.width, canvas.height];
     }
     function show(name, blend = 2) {
@@ -178,13 +186,18 @@
       $("name").classList.add("show");
       clearTimeout(show.t); show.t = setTimeout(() => $("name").classList.remove("show"), 1800);
     }
+    // A tiny tap you can feel: vibrate where it exists; on iPhones, flicking a hidden switch.
+    function haptic() {
+      if (navigator.vibrate) navigator.vibrate(6);
+      else try { $("tick").click(); } catch {}
+    }
     function next() {
       // Loved ones come up more often.
       const pool = names.filter((n) => !recent.includes(n));
       const lovedPool = pool.filter((n) => loved.has(n));
       const from = lovedPool.length && Math.random() < 0.5 ? lovedPool : pool;
       show(from[Math.floor(Math.random() * from.length)] || names[0]);
-      if (navigator.vibrate) navigator.vibrate(8);
+      haptic();
     }
 
     let started = false;
@@ -201,6 +214,7 @@
         step = "graphics";
         const [w, h] = size();
         viz = butterchurn.createVisualizer(ac, canvas, { width: w, height: h, pixelRatio: 1 });
+        size();
         step = "connecting sound";
         viz.connectAudio(mix);
         step = "first visual";
@@ -227,17 +241,22 @@
 
     // ---- Fingers --------------------------------------------------------------------
     const pointers = new Map(); // id -> { x, y, px, py, vx, vy }
-    const fading = []; // released fingers whose push fades out (a little fling)
     let hue = Math.random();
     let lastTap = { t: 0, x: 0, y: 0 };
     let pair = null; // two-finger twist / pinch
 
-    const pos = (e) => ({ x: e.clientX / innerWidth, y: 1 - e.clientY / innerHeight });
+    let rect = null;
+    const pos = (e) => {
+      rect = rect || canvas.getBoundingClientRect();
+      return { x: (e.clientX - rect.left) / rect.width, y: 1 - (e.clientY - rect.top) / rect.height };
+    };
+    addEventListener("resize", () => { rect = null; });
     canvas.addEventListener("pointerdown", (e) => {
       if (!viz) return;
       canvas.setPointerCapture(e.pointerId);
       const p = pos(e);
-      pointers.set(e.pointerId, { ...p, px: p.x, py: p.y, vx: 0, vy: 0, born: performance.now() });
+      pointers.set(e.pointerId, { ...p, px: p.x, py: p.y, vx: 0, vy: 0, born: performance.now(), fresh: true });
+      haptic();
       thump(0.5 + 0.5 * (1 - p.y));
       const now = performance.now();
       if (now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 0.06 && pointers.size === 1) {
@@ -254,7 +273,6 @@
     });
     const lift = (e) => {
       const q = pointers.get(e.pointerId);
-      if (q) fading.push({ x: q.x, y: q.y, vx: q.vx, vy: q.vy, life: 1 });
       pointers.delete(e.pointerId);
       pair = null;
     };
@@ -277,33 +295,29 @@
         q.vx = q.vx * 0.4 + (q.x - q.px) * 0.6; q.vy = q.vy * 0.4 + (q.y - q.py) * 0.6;
         q.px = q.x; q.py = q.y;
         const speed = Math.hypot(q.vx, q.vy);
-        const held = performance.now() - q.born;
         touches.push({
-          x: q.x, y: q.y, vx: q.vx * 1.1, vy: q.vy * 1.1, radius: 0.11,
-          swirl: speed < 0.002 && held > 250 ? 0.025 : 0, // hold still to stir a little eddy
-          paint: paintOn ? Math.min(0.5, 0.06 + speed * 14) : 0,
+          x: q.x, y: q.y, vx: q.vx, vy: q.vy, radius: 0.15, hold: true,
+          burst: q.fresh ? 0.014 : 0, // landing: a ripple like a drop
+          paint: paintOn ? Math.min(0.55, 0.05 + speed * 16) : 0,
           color: hsl((hue + q.x * 0.15) % 1, 0.85, 0.55),
         });
+        q.fresh = false;
         energy += Math.min(1, speed * 40); ySum += q.y;
       }
       // Two fingers: twisting turns the picture between them, pinching pulls it in or out.
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
-        const ang = Math.atan2(b.y - a.y, b.x - a.x), dist = Math.hypot(b.x - a.x, b.y - a.y);
+        const asp = canvas.width / canvas.height, kx = Math.max(1, asp), ky = Math.max(1, 1 / asp);
+        const dx = (b.x - a.x) * kx, dy = (b.y - a.y) * ky;
+        const ang = Math.atan2(dy, dx), dist = Math.hypot(dx, dy);
         if (pair) {
           let dAng = ang - pair.ang; if (dAng > Math.PI) dAng -= 2 * Math.PI; if (dAng < -Math.PI) dAng += 2 * Math.PI;
-          touches.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, radius: Math.max(0.15, dist * 0.7),
-            swirl: dAng * 1.2, zoom: (dist - pair.dist) * 2.5, vx: 0, vy: 0 });
-          energy += Math.min(1, Math.abs(dAng) * 6 + Math.abs(dist - pair.dist) * 20);
+          const grow = dist / Math.max(0.02, pair.dist) - 1;
+          touches.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, radius: Math.max(0.18, dist * 0.75),
+            swirl: dAng, zoom: grow, vx: 0, vy: 0 });
+          energy += Math.min(1, Math.abs(dAng) * 6 + Math.abs(grow) * 8);
         }
         pair = { ang, dist };
-      }
-      // Released fingers keep pushing briefly, like a fling.
-      for (let i = fading.length - 1; i >= 0; i--) {
-        const f = fading[i];
-        f.life *= 0.86; f.x += f.vx; f.y += f.vy;
-        touches.push({ x: f.x, y: f.y, vx: f.vx * f.life, vy: f.vy * f.life, radius: 0.11 });
-        if (f.life < 0.05) fading.splice(i, 1);
       }
       viz.setTouches(touches);
 
@@ -382,7 +396,7 @@
       report("Something went wrong: " + (e && e.message ? e.message : e));
     }
 
-    window.__smudge = { get current() { return current; }, next, pointers };
+    window.__smudge = { get current() { return current; }, get viz() { return viz; }, next, pointers };
   </script>
 </body>
 </html>

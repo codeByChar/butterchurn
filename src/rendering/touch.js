@@ -1,17 +1,25 @@
 import ShaderUtils from "./shaders/shaderUtils";
 
 /*
- * Fingers in the picture. Each touch can
- *   - push the picture along with the finger (vx, vy: screen fractions per frame),
- *   - swirl it around the finger (swirl) or pull it in / push it out (zoom),
- *   - and paint soft light into it (color [r,g,b], paint 0..1).
- * Because every preset builds each frame from the previous one, whatever a finger
- * moves or paints is carried on by the preset's own motion: it smears like wet paint.
+ * Fingers in the picture, like fingers in a bowl of paint.
  *
- * Coordinates: x 0 (left) .. 1 (right), y 0 (bottom) .. 1 (top); radius is a fraction
- * of the shorter screen side.
+ * The fingers stir a small liquid: a grid of velocities that keeps flowing after a
+ * finger lets go, carries itself along (so a curved stroke rolls up into eddies), spreads
+ * out a little and slowly calms down. Each frame the picture is moved by that liquid.
+ * Because every preset builds each frame from the previous one, whatever is moved or
+ * painted is carried on by the preset's own motion too.
+ *
+ * A touch: { x, y, vx, vy, radius, swirl, zoom, burst, color, paint }
+ *   x, y     where: 0..1, y pointing up
+ *   vx, vy   how the finger moved since the last frame (screen fractions)
+ *   radius   size of the finger's reach, a fraction of the shorter screen side
+ *   swirl    turn the picture around the touch (radians this frame)
+ *   zoom     spread it out (> 0) or pull it together (< 0), relative this frame
+ *   burst    a push outward from the touch, like a drop falling in (one frame)
+ *   color, paint   soft light added at the touch ([r,g,b], 0..1)
  */
 const MAX_TOUCHES = 10;
+const CELLS = 40; // grid cells along the shorter screen side
 
 export default class Touch {
   constructor(gl) {
@@ -20,6 +28,16 @@ export default class Touch {
     this.floatPrecision = ShaderUtils.getFragmentFloatPrecision(gl);
     this.positions = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
     this.vertexBuf = gl.createBuffer();
+    this.nx = 0;
+    this.ny = 0;
+    this.moving = false;
+    // How the liquid behaves; a page can change these.
+    this.settings = {
+      calm: 0.965, // how much motion is left after each frame (closer to 1 = flows longer)
+      spread: 0.18, // how much motion spreads to the neighbours each frame
+      grip: 0.65, // how firmly the liquid under a finger follows it
+      gain: 1.15, // the liquid moves a bit more than the finger: it feels lively
+    };
     this.createShader();
   }
 
@@ -27,43 +45,146 @@ export default class Touch {
     this.touches = (touches || []).slice(0, MAX_TOUCHES);
   }
 
-  // Move the warp mesh's texture coordinates: the picture is pulled along with the fingers.
-  applyToWarp(warpUVs, meshWidth, meshHeight, texsizeX, texsizeY) {
-    if (!this.touches.length) {
+  resize(texsizeX, texsizeY) {
+    const minDim = Math.min(texsizeX, texsizeY);
+    const nx = Math.max(8, Math.round((CELLS * texsizeX) / minDim));
+    const ny = Math.max(8, Math.round((CELLS * texsizeY) / minDim));
+    if (nx === this.nx && ny === this.ny) {
       return;
     }
+    this.nx = nx;
+    this.ny = ny;
+    this.u = new Float32Array((nx + 1) * (ny + 1)); // velocity in x (screen fractions per frame)
+    this.v = new Float32Array((nx + 1) * (ny + 1));
+    this.u2 = new Float32Array(this.u.length);
+    this.v2 = new Float32Array(this.v.length);
+  }
+
+  // Bilinear look-up in a field at screen position (x, y).
+  sample(f, x, y) {
+    const nx = this.nx;
+    const ny = this.ny;
+    const gx = Math.min(Math.max(x * nx, 0), nx - 0.0001);
+    const gy = Math.min(Math.max(y * ny, 0), ny - 0.0001);
+    const i = Math.floor(gx);
+    const j = Math.floor(gy);
+    const fx = gx - i;
+    const fy = gy - j;
+    const w = nx + 1;
+    const a = f[j * w + i];
+    const b = f[j * w + i + 1];
+    const c = f[(j + 1) * w + i];
+    const d = f[(j + 1) * w + i + 1];
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  }
+
+  // One frame of the liquid: carry itself along, spread, calm down, then the fingers.
+  step(kx, ky) {
+    const { nx, ny } = this;
+    const w = nx + 1;
+    const s = this.settings;
+    const { u, v, u2, v2 } = this;
+    if (this.moving) {
+      // Carry the motion along with itself (this is what rolls strokes into eddies).
+      for (let j = 0; j <= ny; j++) {
+        for (let i = 0; i <= nx; i++) {
+          const k = j * w + i;
+          const x = i / nx - u[k];
+          const y = j / ny - v[k];
+          u2[k] = this.sample(u, x, y);
+          v2[k] = this.sample(v, x, y);
+        }
+      }
+      // Spread to the neighbours and calm down.
+      for (let j = 0; j <= ny; j++) {
+        for (let i = 0; i <= nx; i++) {
+          const k = j * w + i;
+          const l = i > 0 ? k - 1 : k;
+          const r = i < nx ? k + 1 : k;
+          const d = j > 0 ? k - w : k;
+          const t = j < ny ? k + w : k;
+          const au = (u2[l] + u2[r] + u2[d] + u2[t]) * 0.25;
+          const av = (v2[l] + v2[r] + v2[d] + v2[t]) * 0.25;
+          u[k] = (u2[k] + (au - u2[k]) * s.spread) * s.calm;
+          v[k] = (v2[k] + (av - v2[k]) * s.spread) * s.calm;
+        }
+      }
+    }
+    // The fingers.
+    for (const t of this.touches) {
+      const r = t.radius || 0.14;
+      const reach = Math.ceil(r * 2.2 * CELLS) + 1;
+      const ci = Math.round(t.x * nx);
+      const cj = Math.round(t.y * ny);
+      const fvx = (t.vx || 0) * s.gain;
+      const fvy = (t.vy || 0) * s.gain;
+      for (
+        let j = Math.max(0, cj - reach);
+        j <= Math.min(ny, cj + reach);
+        j++
+      ) {
+        for (
+          let i = Math.max(0, ci - reach);
+          i <= Math.min(nx, ci + reach);
+          i++
+        ) {
+          const ddx = (i / nx - t.x) * kx; // in units of the shorter side
+          const ddy = (j / ny - t.y) * ky;
+          const f = Math.exp(-(ddx * ddx + ddy * ddy) / (r * r));
+          if (f < 0.003) {
+            continue;
+          }
+          const k = j * w + i;
+          // Drag the liquid along with the finger (a finger held still holds it still).
+          const g = Math.min(1, s.grip * f);
+          let tu = fvx;
+          let tv = fvy;
+          // Turning and pinching move points around / away from the touch.
+          if (t.swirl) {
+            tu += (-ddy * t.swirl) / kx;
+            tv += (ddx * t.swirl) / ky;
+          }
+          if (t.zoom) {
+            tu += (ddx * t.zoom) / kx;
+            tv += (ddy * t.zoom) / ky;
+          }
+          if (t.vx || t.vy || t.swirl || t.zoom || t.hold) {
+            u[k] += (tu - u[k]) * g;
+            v[k] += (tv - v[k]) * g;
+          }
+          // A drop: push outward, strongest on a ring around the touch.
+          if (t.burst) {
+            const dist = Math.sqrt(ddx * ddx + ddy * ddy) + 1e-4;
+            const ring = (t.burst * f * dist) / r;
+            u[k] += ((ddx / dist) * ring) / kx;
+            v[k] += ((ddy / dist) * ring) / ky;
+          }
+        }
+      }
+    }
+    let m = 0;
+    for (let k = 0; k < u.length; k++) {
+      m = Math.max(m, Math.abs(u[k]), Math.abs(v[k]));
+    }
+    this.moving = m > 1e-5 || this.touches.length > 0;
+  }
+
+  // Move the warp mesh's texture coordinates by the liquid: the picture flows with it.
+  applyToWarp(warpUVs, meshWidth, meshHeight, texsizeX, texsizeY) {
+    if (!this.touches.length && !this.moving) {
+      return;
+    }
+    this.resize(texsizeX, texsizeY);
     const minDim = Math.min(texsizeX, texsizeY);
-    const kx = texsizeX / minDim;
-    const ky = texsizeY / minDim;
+    this.step(texsizeX / minDim, texsizeY / minDim);
     let o = 0;
     for (let iz = 0; iz <= meshHeight; iz++) {
       const sy = iz / meshHeight;
       for (let ix = 0; ix <= meshWidth; ix++) {
         const sx = ix / meshWidth;
-        let du = 0;
-        let dv = 0;
-        for (let i = 0; i < this.touches.length; i++) {
-          const t = this.touches[i];
-          const ddx = (sx - t.x) * kx; // distance in units of the shorter side
-          const ddy = (sy - t.y) * ky;
-          const r = t.radius || 0.12;
-          const f = Math.exp(-(ddx * ddx + ddy * ddy) / (r * r));
-          if (f < 0.002) {
-            continue;
-          }
-          // Sample from behind the finger, so the picture moves along with it.
-          du -= (t.vx || 0) * f;
-          dv -= (t.vy || 0) * f;
-          // Swirl: sample from a little around the circle; zoom: from nearer or farther.
-          const sw = (t.swirl || 0) * f;
-          du += (-ddy * sw) / kx;
-          dv += (ddx * sw) / ky;
-          const z = (t.zoom || 0) * f;
-          du += (ddx * z) / kx;
-          dv += (ddy * z) / ky;
-        }
-        warpUVs[o] += du;
-        warpUVs[o + 1] += dv;
+        // Sample from where the liquid came from, so the picture moves along with it.
+        warpUVs[o] -= this.sample(this.u, sx, sy);
+        warpUVs[o + 1] -= this.sample(this.v, sx, sy);
         o += 2;
       }
     }
