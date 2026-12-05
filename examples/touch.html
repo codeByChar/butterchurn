@@ -72,7 +72,7 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v4";
+    const BUILD = "v5";
     function report(msg) {
       if (window.__playing) return;
       const el = document.getElementById("err");
@@ -228,7 +228,7 @@
       $("start").classList.add("hidden");
       window.__playing = true;
       requestAnimationFrame(frame);
-      setTimeout(checkPicture, 3000);
+      if (/debug/.test(location.search)) setTimeout(checkPicture, 3000);
       // Keep the screen on while playing.
       try { await navigator.wakeLock.request("screen"); } catch {}
     }
@@ -364,8 +364,8 @@
       quietTimer = setTimeout(() => document.body.classList.remove("quiet"), 2500);
     }
 
-    // If the screen is still black after a few seconds, show what the page knows,
-    // so a screenshot says what's wrong. (Add ?debug to the address to always see it.)
+    // Add ?debug to the address to see what the page knows (for a screenshot when
+    // something looks wrong).
     let frames = 0, lastErr = "";
     const origErr = console.error.bind(console), origWarn = console.warn.bind(console);
     console.error = (...a) => { lastErr = a.map(String).join(" ").slice(0, 300); origErr(...a); };
@@ -378,7 +378,7 @@
         for (let i = 0; i < d.length; i += 4 * 97) { sum += d[i] + d[i + 1] + d[i + 2]; n++; }
         bright = sum / n / 3;
       } catch (e) { lastErr = "read: " + e.message; }
-      if (bright > 2 && !/debug/.test(location.search)) return;
+      setTimeout(checkPicture, 3000);
       const gl = viz && viz.gl;
       let gpu = "?";
       try { const ext = gl.getExtension("WEBGL_debug_renderer_info"); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch {}
@@ -389,7 +389,6 @@
         `audio ${ac.state} ${ac.sampleRate}  preset ${current}`,
         lastErr ? "last: " + lastErr : "no errors",
       ].join("\n");
-      setTimeout(checkPicture, 3000);
     }
 
     function oops(e) {
