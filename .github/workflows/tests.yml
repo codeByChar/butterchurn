@@ -22,6 +22,8 @@ jobs:
           node-version: "24"
           cache: "pnpm"
       - run: pnpm install --frozen-lockfile
+      - name: Install the browser the page tests use
+        run: pnpm exec puppeteer browsers install chrome
       - run: pnpm dev-build
       - name: Unit tests (preset choice, lyrics, beat tracker, touch liquid)
         run: pnpm test:unit
