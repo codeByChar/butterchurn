@@ -94,10 +94,11 @@ export function lyricTags(text) {
     (matches[tag] ||= []);
     if (!matches[tag].includes(word)) matches[tag].push(word);
   };
-  const lower = text.toLowerCase().replace(/[’`]/g, "'");
+  let lower = text.toLowerCase().replace(/[’`]/g, "'");
   for (const [ph, tag] of phrases) {
-    const n = lower.split(ph).length - 1;
-    if (n > 0) for (let i = 0; i < n; i++) add(tag, 1.5, ph);
+    const parts = lower.split(ph);
+    for (let i = 1; i < parts.length; i++) add(tag, 1.5, ph);
+    lower = parts.join(" "); // so the words inside the phrase aren't counted again
   }
   for (const raw of lower.match(/[a-z']+/g) || []) {
     const w = raw.replace(/'s$/, "").replace(/'/g, "");
@@ -126,7 +127,8 @@ export function lyricFeel(text) {
 /** The tag with the most weight, or null. */
 export function topTag(tags) {
   let best = null, bv = 0;
-  for (const [k, v] of Object.entries(tags)) if (v > bv && !(k in taste)) { best = k; bv = v; }
+  // Skip only the tags you'd rather not see (blank, creepy, spiky, metallic), not mild ones.
+  for (const [k, v] of Object.entries(tags)) if (v > bv && !(taste[k] < -1)) { best = k; bv = v; }
   return best;
 }
 
@@ -152,7 +154,9 @@ export function pickPreset(meta, want, rand = Math.random) {
     if (want.bright != null) s -= 1.0 * Math.abs(p.b - want.bright);
     if (want.loved && want.loved.has(name)) s += 1.5;
     const ago = want.recent ? want.recent.lastIndexOf(name) : -1;
-    if (ago >= 0) s -= 4 - 2 * (ago / want.recent.length); // recently shown: let others have a turn
+    // Recently shown: let others have a turn. `recent` is oldest first, so the newest
+    // (highest index) gets the biggest penalty.
+    if (ago >= 0) s -= 2 + 2 * (ago / want.recent.length);
     scored.push({ name, score: s, why });
   }
   if (!scored.length) return null;

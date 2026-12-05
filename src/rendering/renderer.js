@@ -1136,7 +1136,8 @@ export default class Renderer {
   renderToScreen() {
     // While fingers stir the liquid, the finished image is drawn once more, bent by it,
     // so even presets that redraw everything from scratch react to touch.
-    const bend = this.touch.wantsBend();
+    // (Not combined with FXAA output: with FXAA on, touches still smear but don't bend.)
+    const bend = !this.outputFXAA && this.touch.wantsBend();
     if (this.outputFXAA || bend) {
       this.bindFrambufferAndSetViewport(
         this.compFrameBuffer,

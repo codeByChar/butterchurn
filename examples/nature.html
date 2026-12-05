@@ -685,7 +685,13 @@
     async function playFiles(files, i = 0) {
       if (i >= files.length) { songStart = null; return; }
       start();
-      const buf = await audioContext.decodeAudioData(await files[i].arrayBuffer());
+      let buf;
+      try {
+        buf = await audioContext.decodeAudioData(await files[i].arrayBuffer());
+      } catch {
+        setStatus(`Couldn't play ${files[i].name}, skipping it.`, true);
+        return playFiles(files, i + 1);
+      }
       stopSources();
       source = audioContext.createBufferSource();
       source.buffer = buf;
@@ -754,14 +760,15 @@
     // An input device: a microphone, or the computer's own sound through "Stereo Mix" or a
     // virtual audio cable. That last way needs no screen sharing, so no sharing bar.
     const loopbackName = /stereo ?mix|what u hear|wave out|loopback|cable output|voicemeeter|blackhole|soundflower|monitor of/i;
-    async function useMic(deviceId) {
+    async function useMic(deviceId, failed = new Set()) {
       if (typeof deviceId !== "string") deviceId = localStorage.getItem("bc-input") || undefined;
       const clean = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { ...clean, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
       } catch {
-        if (deviceId) { localStorage.removeItem("bc-input"); return useMic(""); } // that device is gone
+        // That device is gone or busy: fall back to the default, and don't try it again.
+        if (deviceId) { failed.add(deviceId); localStorage.removeItem("bc-input"); return useMic("", failed); }
         setStatus("The input wasn't allowed.", true);
         return;
       }
@@ -769,8 +776,8 @@
       const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications");
       const usedId = stream.getAudioTracks()[0].getSettings().deviceId;
       if (!deviceId) {
-        const loop = inputs.find((d) => loopbackName.test(d.label));
-        if (loop && loop.deviceId !== usedId) { stream.getTracks().forEach((t) => t.stop()); return useMic(loop.deviceId); }
+        const loop = inputs.find((d) => loopbackName.test(d.label) && !failed.has(d.deviceId));
+        if (loop && loop.deviceId !== usedId) { stream.getTracks().forEach((t) => t.stop()); return useMic(loop.deviceId, failed); }
       }
       $("inputDev").innerHTML = "";
       for (const d of inputs) {

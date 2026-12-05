@@ -86,6 +86,16 @@ export default class Touch {
     const w = nx + 1;
     const s = this.settings;
     const { u, v, u2, v2 } = this;
+    // The settings are per 60th of a second; scale them by the real frame time, so the
+    // liquid flows equally long at 30, 60 or 120 frames a second.
+    const now = performance.now();
+    const dt = Math.min(
+      3,
+      Math.max(0.25, (now - (this.lastStep || now - 16.7)) / 16.7)
+    );
+    this.lastStep = now;
+    const calm = s.calm ** dt;
+    const spread = 1 - (1 - s.spread) ** dt;
     if (this.moving) {
       // Carry the motion along with itself (this is what rolls strokes into eddies).
       // (Both fields are looked up at once, in grid units, to keep this cheap.)
@@ -122,8 +132,8 @@ export default class Touch {
           const t = j < ny ? k + w : k;
           const au = (u2[l] + u2[r] + u2[d] + u2[t]) * 0.25;
           const av = (v2[l] + v2[r] + v2[d] + v2[t]) * 0.25;
-          u[k] = (u2[k] + (au - u2[k]) * s.spread) * s.calm;
-          v[k] = (v2[k] + (av - v2[k]) * s.spread) * s.calm;
+          u[k] = (u2[k] + (au - u2[k]) * spread) * calm;
+          v[k] = (v2[k] + (av - v2[k]) * spread) * calm;
         }
       }
     }
@@ -155,7 +165,7 @@ export default class Touch {
           }
           const k = j * w + i;
           // Drag the liquid along with the finger (a finger held still holds it still).
-          const g = Math.min(1, s.grip * f);
+          const g = 1 - (1 - Math.min(1, s.grip * f)) ** dt;
           let tu = fvx;
           let tv = fvy;
           // Turning and pinching move points around / away from the touch.

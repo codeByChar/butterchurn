@@ -115,7 +115,7 @@ favourite (it comes up more often), and ♪ lets it react to music around you as
 Without music, your touches are the sound: where you touch sets the pitch and how fast
 you move sets how loud (only the visualizer hears it).
 
-It works on any preset: `visualizer.setTouches([{ x, y, vx, vy, swirl, zoom, radius, color, paint }])`
+It works on any preset: `visualizer.setTouches([{ x, y, vx, vy, radius, hold, swirl, zoom, burst, color, paint }])`
 stirs a small velocity field (it carries itself along, spreads and calms down) that moves
 the warp mesh every frame, and adds light into the frame
 (`src/rendering/touch.js`). Coordinates go from 0 to 1, with y pointing up.

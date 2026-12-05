@@ -141,6 +141,10 @@ export default class ImageTextures {
   removeVideo(name) {
     if (this.videos && this.videos[name]) {
       delete this.videos[name];
+      if (this.samplers[name]) {
+        this.gl.deleteTexture(this.samplers[name]);
+        delete this.samplers[name];
+      }
     }
   }
 
@@ -152,23 +156,44 @@ export default class ImageTextures {
       const entry = this.videos[name];
       const { video } = entry;
       // Videos: HAVE_CURRENT_DATA or better, re-uploaded when the frame changes.
-      // Images: uploaded once, when loaded.
-      const isVideo = video.readyState !== undefined;
-      const ready = isVideo
-        ? video.readyState >= 2
-        : video.complete && video.naturalWidth > 0;
-      const stamp = isVideo ? video.currentTime : 0;
+      // Images: uploaded once, when loaded. Anything else (a canvas, an ImageBitmap):
+      // uploaded every frame, since it may have been drawn on.
+      const isVideo =
+        typeof HTMLVideoElement !== "undefined" &&
+        video instanceof HTMLVideoElement;
+      const isImage =
+        typeof HTMLImageElement !== "undefined" &&
+        video instanceof HTMLImageElement;
+      let ready = true;
+      if (isVideo) {
+        ready = video.readyState >= 2;
+      } else if (isImage) {
+        ready = video.complete && video.naturalWidth > 0;
+      }
+      let stamp = NaN; // never equal: upload every frame
+      if (isVideo) {
+        stamp = video.currentTime;
+      } else if (isImage) {
+        stamp = 0;
+      }
       if (ready && stamp !== entry.lastTime) {
-        this.gl.bindTexture(this.gl.TEXTURE_2D, this.samplers[name]);
-        this.gl.texImage2D(
-          this.gl.TEXTURE_2D,
-          0,
-          this.gl.RGBA,
-          this.gl.RGBA,
-          this.gl.UNSIGNED_BYTE,
-          video
-        );
-        entry.lastTime = stamp;
+        try {
+          this.gl.bindTexture(this.gl.TEXTURE_2D, this.samplers[name]);
+          this.gl.texImage2D(
+            this.gl.TEXTURE_2D,
+            0,
+            this.gl.RGBA,
+            this.gl.RGBA,
+            this.gl.UNSIGNED_BYTE,
+            video
+          );
+          entry.lastTime = stamp;
+        } catch (e) {
+          // e.g. a video from another site without CORS: drop it rather than
+          // break every frame.
+          console.warn(`texture "${name}" can't be used:`, e);
+          this.removeVideo(name);
+        }
       }
     });
   }

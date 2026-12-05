@@ -783,16 +783,25 @@ export default class Visualizer {
     this.renderer.loadExtraImages(imageData);
   }
 
-  // Use a playing <video> element as a texture: presets read it as
-  // `uniform sampler2D sampler_<name>;`
   /**
-   * Fingers in the picture: [{ x, y (0..1, y up), vx, vy, swirl, zoom, radius,
-   * color: [r, g, b], paint }]. Pass [] when nothing touches.
+   * Fingers in the picture, every frame: [{ x, y, vx, vy, radius, hold, swirl, zoom,
+   * burst, color, paint }]. Pass [] when nothing touches.
+   *   x, y      position, 0..1, y pointing up
+   *   vx, vy    how far the finger moved since the last frame (screen fractions)
+   *   radius    reach, as a fraction of the shorter screen side (default 0.14)
+   *   hold      true for a finger that is down: a still finger holds the picture still
+   *   swirl     turn the picture around the touch (radians this frame)
+   *   zoom      spread out (> 0) or pull together (< 0), relative, this frame
+   *   burst     push outward once, like a drop (e.g. 0.01 on the frame a finger lands)
+   *   color, paint   light added at the touch: [r, g, b] and 0..1
+   * See src/rendering/touch.js.
    */
   setTouches(touches) {
     this.renderer.setTouches(touches);
   }
 
+  // Use a playing <video> element (or an image or canvas) as a texture: presets read it
+  // as `uniform sampler2D sampler_<name>;`
   setVideoTexture(name, video) {
     this.renderer.setVideoTexture(name, video);
   }
