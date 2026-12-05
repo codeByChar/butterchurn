@@ -105,6 +105,21 @@ Nothing leaves your computer; without Ollama it falls back to word matching.
 
 Want to make your own? See [presets/MAKING-PRESETS.md](presets/MAKING-PRESETS.md).
 
+## Smudge: touch the visuals (phone)
+
+`examples/touch.html` is made for phones: fullscreen, no panel. Drag a finger to smear
+the picture, hold still to stir a little eddy, use two fingers to twist and pinch, and
+double-tap for the next preset. ✎ paints soft light with your fingertips, ♥ keeps a
+favourite (it comes up more often), and ♪ lets it react to music around you as well.
+Without music, your touches are the sound: where you touch sets the pitch and how fast
+you move sets how loud (only the visualizer hears it).
+
+It works on any preset: `visualizer.setTouches([{ x, y, vx, vy, swirl, zoom, radius, color, paint }])`
+moves the warp mesh under each finger and adds light into the frame
+(`src/rendering/touch.js`). Coordinates go from 0 to 1, with y pointing up.
+
+On an iPhone, open the page in Safari, tap Share, then "Add to Home Screen" to get it as an app.
+
 ## Integrations
 * [Webamp](https://github.com/captbaritone/webamp), the fantastic reimplementation of Winamp 2.9 in HTML5 and Javascript, built by [captbaritone](https://github.com/captbaritone)
 * [Butterchurn Extension](https://chrome.google.com/webstore/detail/butterchurn-music-visuali/jfdmelgfepjcmlljpdeajbiiibkehnih), use Butterchurn to visualize the audio from any page

@@ -18,6 +18,7 @@ import ImageTextures from "../image/imageTextures";
 import TitleText from "./text/titleText";
 import BlendPattern from "./blendPattern";
 import Utils from "../utils";
+import Touch from "./touch";
 
 export default class Renderer {
   constructor(gl, audio, opts) {
@@ -127,6 +128,7 @@ export default class Renderer {
     this.innerBorder = new Border(gl, params);
     this.outerBorder = new Border(gl, params);
     this.motionVectors = new MotionVectors(gl, params);
+    this.touch = new Touch(gl);
     this.titleText = new TitleText(gl, params);
     this.blendPattern = new BlendPattern(params);
     this.resampleShader = new ResampleShader(gl);
@@ -822,6 +824,10 @@ export default class Renderer {
     );
   }
 
+  setTouches(touches) {
+    this.touch.setTouches(touches);
+  }
+
   setVideoTexture(name, video) {
     this.image.setVideo(name, video);
   }
@@ -933,6 +939,15 @@ export default class Renderer {
 
     const { blurMins, blurMaxs } = Renderer.getBlurValues(mdVSFrameMixed);
 
+    // Fingers push and swirl the picture (works with every preset).
+    this.touch.applyToWarp(
+      this.warpUVs,
+      this.mesh_width,
+      this.mesh_height,
+      this.texsizeX,
+      this.texsizeY
+    );
+
     if (!this.blending) {
       this.warpShader.renderQuadTexture(
         false,
@@ -976,6 +991,9 @@ export default class Renderer {
         this.warpColor
       );
     }
+
+    // ...and paint light into it, which the preset then carries on.
+    this.touch.paint(this.texsizeX, this.texsizeY);
 
     if (this.numBlurPasses > 0) {
       this.blurShader1.renderBlurTexture(

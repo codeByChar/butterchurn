@@ -754,6 +754,14 @@ export default class Visualizer {
 
   // Use a playing <video> element as a texture: presets read it as
   // `uniform sampler2D sampler_<name>;`
+  /**
+   * Fingers in the picture: [{ x, y (0..1, y up), vx, vy, swirl, zoom, radius,
+   * color: [r, g, b], paint }]. Pass [] when nothing touches.
+   */
+  setTouches(touches) {
+    this.renderer.setTouches(touches);
+  }
+
   setVideoTexture(name, video) {
     this.renderer.setVideoTexture(name, video);
   }
