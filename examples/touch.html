@@ -55,6 +55,9 @@
       html, body { height: calc(100% + env(safe-area-inset-top)); }
       canvas, #start { height: calc(100lvh + env(safe-area-inset-top)); }
     }
+    #by { position: absolute; right: 12vw; bottom: calc(env(safe-area-inset-bottom) + 14px); padding: 4px 0;
+      color: var(--mute); font-size: 12px; letter-spacing: 0.04em; text-decoration: none; }
+    #by b { color: var(--ink); font-weight: 400; }
     #ver { position: absolute; left: 12vw; bottom: calc(env(safe-area-inset-bottom) + 18px); color: #4a463f; font-size: 11px; }
   </style>
 </head>
@@ -68,6 +71,7 @@
     <p id="state">loading…</p>
     <p id="err"></p>
     <span id="ver"></span>
+    <a id="by" href="https://github.com/codeByChar" target="_blank" rel="noopener">by <b>codeByChar</b></a>
   </div>
 
   <div id="bar">
@@ -84,7 +88,7 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v13";
+    const BUILD = "v14";
     window.addEventListener("DOMContentLoaded", () => { document.getElementById("ver").textContent = BUILD; });
     function report(msg) {
       if (window.__playing) return;
@@ -111,6 +115,9 @@
       start.addEventListener("pointerdown", (e) => { e.preventDefault(); tap(); });
       start.addEventListener("touchend", (e) => { e.preventDefault(); tap(); });
       start.addEventListener("click", tap);
+      // The "by codeByChar" link opens the link instead of starting.
+      const by = document.getElementById("by");
+      ["pointerdown", "touchend", "click"].forEach((ev) => by.addEventListener(ev, (e) => e.stopPropagation()));
       setTimeout(() => { if (!window.__begin) document.getElementById("state").textContent = "still loading… (slow connection?) " + BUILD; }, 12000);
     });
   </script>

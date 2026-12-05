@@ -125,6 +125,8 @@ through it. The beat tracker, lyric reading and preset matching are in `presets/
 
 ## Smudge: touch the visuals (phone)
 
+Made by [codeByChar](https://github.com/codeByChar). Try it: https://codebychar.github.io/butterchurn/examples/touch.html
+
 `examples/touch.html` is made for phones: fullscreen, no panel. Your fingers stir a small
 liquid that the picture floats on: drag to push it (it keeps flowing after you let go and
 curls into eddies), hold a finger still to stop it, land a finger for a ripple, twist and
