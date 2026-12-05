@@ -227,8 +227,7 @@ export default class Renderer {
     };
 
     if (preset.useWASM) {
-      this.preset.globalPools.perFrame.old_wave_mode.value =
-        this.prevPreset.baseVals.wave_mode;
+      this.preset.globalPools.perFrame.old_wave_mode.value = this.prevPreset.baseVals.wave_mode;
       this.preset.baseVals.old_wave_mode = this.prevPreset.baseVals.wave_mode;
       this.presetEquationRunner = new PresetEquationRunnerWASM(
         this.preset,
@@ -897,8 +896,9 @@ export default class Renderer {
 
     let mdVSFrameMixed;
     if (this.blending) {
-      this.prevMDVSFrame =
-        this.prevPresetEquationRunner.runFrameEquations(prevGlobalVars);
+      this.prevMDVSFrame = this.prevPresetEquationRunner.runFrameEquations(
+        prevGlobalVars
+      );
       this.runPixelEquations(
         this.prevPresetEquationRunner,
         this.prevMDVSFrame,

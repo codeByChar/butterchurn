@@ -13,13 +13,14 @@ class TestServer {
 
     this.server = http.createServer((req, res) => {
       let filePath;
+      const url = req.url.split('?')[0];
 
-      if (req.url === '/' || req.url === '/test-js.html') {
+      if (url === '/' || url === '/test-js.html') {
         filePath = path.join(process.cwd(), 'test/visual/test-js.html');
-      } else if (req.url === '/test-wasm.html') {
+      } else if (url === '/test-wasm.html') {
         filePath = path.join(process.cwd(), 'test/visual/test-wasm.html');
-      } else if (req.url.startsWith('/')) {
-        filePath = path.join(projectRoot, req.url);
+      } else if (url.startsWith('/')) {
+        filePath = path.join(projectRoot, decodeURIComponent(url));
       } else {
         res.writeHead(404);
         res.end('Not found');
@@ -37,7 +38,11 @@ class TestServer {
         const contentTypes = {
           '.html': 'text/html',
           '.js': 'application/javascript',
-          '.json': 'application/json'
+          '.json': 'application/json',
+          '.css': 'text/css',
+          '.png': 'image/png',
+          '.svg': 'image/svg+xml',
+          '.webmanifest': 'application/manifest+json'
         };
         const contentType = contentTypes[ext] || 'text/html';
 

@@ -140,6 +140,18 @@ the warp mesh every frame, and adds light into the frame
 
 On an iPhone, open the page in Safari, tap Share, then "Add to Home Screen" to get it as an app.
 
+## Engine changes and tests
+
+What this fork changes inside butterchurn itself (touch, direct rendering, video
+textures), and why, is in [ENGINE-CHANGES.md](ENGINE-CHANGES.md). Tests:
+
+```
+pnpm dev-build
+pnpm test:unit     # preset choice, lyrics, beat tracker, touch liquid (seconds)
+pnpm test:app      # both pages in headless Chrome
+pnpm test:visual   # upstream's pixel-for-pixel rendering tests
+```
+
 ## Integrations
 * [Webamp](https://github.com/captbaritone/webamp), the fantastic reimplementation of Winamp 2.9 in HTML5 and Javascript, built by [captbaritone](https://github.com/captbaritone)
 * [Butterchurn Extension](https://chrome.google.com/webstore/detail/butterchurn-music-visuali/jfdmelgfepjcmlljpdeajbiiibkehnih), use Butterchurn to visualize the audio from any page

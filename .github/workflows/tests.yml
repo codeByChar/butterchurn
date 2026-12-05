@@ -1,0 +1,38 @@
+# Checks our own features on every push: the logic (unit), both pages in a real
+# browser (app), and that normal MilkDrop rendering is unchanged (visual, pixel for pixel).
+name: Tests
+
+on:
+  push:
+    branches: [nature-scenes]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm dev-build
+      - name: Unit tests (preset choice, lyrics, beat tracker, touch liquid)
+        run: pnpm test:unit
+      - name: Page tests (Smudge and the visualizer page, in headless Chrome)
+        run: pnpm test:app
+      - name: Visual regression (MilkDrop rendering unchanged)
+        run: pnpm test:visual
+      - name: Upload failed snapshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-snapshots
+          path: test/visual/__image_snapshots__/__diff_output__/
+          retention-days: 7

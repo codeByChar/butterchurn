@@ -16,6 +16,8 @@
     "dev": "rollup -c -w",
     "dev-build": "rollup -c",
     "test": "NODE_OPTIONS=\"--experimental-vm-modules\" jest --config jest.config.mjs",
+    "test:unit": "NODE_OPTIONS=\"--experimental-vm-modules\" jest --config jest.config.mjs test/unit",
+    "test:app": "NODE_OPTIONS=\"--experimental-vm-modules\" jest --config jest.config.mjs test/app",
     "test:visual": "NODE_OPTIONS=\"--experimental-vm-modules\" jest --config jest.config.mjs test/visual/regression.test.js",
     "test:visual:update": "NODE_OPTIONS=\"--experimental-vm-modules\" jest --config jest.config.mjs test/visual/regression.test.js --updateSnapshot",
     "test:visual:watch": "NODE_OPTIONS=\"--experimental-vm-modules\" jest --config jest.config.mjs test/visual/regression.test.js --watch",
