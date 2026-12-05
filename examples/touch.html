@@ -37,7 +37,8 @@
       text-shadow: 0 1px 8px rgba(0,0,0,0.9); cursor: pointer; }
     #bar button.on { color: var(--ink); }
     #lock svg { display: block; filter: drop-shadow(0 1px 6px rgba(0,0,0,0.9)); }
-    #lock:not(.on) .shackle { transform: translate(3.4px, -1.6px) rotate(14deg); transform-origin: 10.8px 7.5px; }
+    #lock .open, #lock.on .closed { display: inline; }
+    #lock .closed, #lock.on .open { display: none; }
     #love.on { color: #ff9cbf; }
     #name { position: fixed; z-index: 3; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px);
       text-align: center; font: italic 14px var(--serif); color: var(--ink); text-shadow: 0 1px 10px #000;
@@ -65,7 +66,7 @@
     <button id="love" title="Love">♥</button>
     <button id="paint" class="on" title="Paint light with your fingers">✎</button>
     <button id="mic" title="Also react to music around you">♪</button>
-    <button id="lock" title="Stay on this one: double-tap won't switch, and it opens here next time"><svg width="15" height="17" viewBox="0 0 15 17" aria-hidden="true"><rect x="1.5" y="7.5" width="12" height="8.5" rx="1.8" fill="currentColor"/><path class="shackle" d="M4.2 7.5V5a3.3 3.3 0 0 1 6.6 0v2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button>
+    <button id="lock" title="Stay on this one: double-tap won't switch, and it opens here next time"><svg width="16" height="19" viewBox="0 0 16 19" aria-hidden="true"><rect x="2" y="8.5" width="12" height="9" rx="2" fill="currentColor"/><path class="closed" d="M4.8 8.5V6a3.2 3.2 0 0 1 6.4 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="open" d="M4.8 8.5V4.6a3.2 3.2 0 0 1 6.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     <button id="next" title="Next (or double-tap)">→</button>
   </div>
   <div id="name"></div>
@@ -75,7 +76,7 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v9";
+    const BUILD = "v10";
     function report(msg) {
       if (window.__playing) return;
       const el = document.getElementById("err");
@@ -165,7 +166,21 @@
 
     // ---- Visualizer -----------------------------------------------------------------
     let viz = null;
+    function fitScreen() {
+      const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches
+        || matchMedia("(display-mode: fullscreen)").matches;
+      if (!standalone || !window.screen) return;
+      const portrait = innerHeight >= innerWidth;
+      const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
+      for (const el of [canvas, $("start")]) {
+        el.style.width = (portrait ? short : long) + "px";
+        el.style.height = (portrait ? long : short) + "px";
+      }
+    }
+    fitScreen();
+    addEventListener("resize", fitScreen);
     function size() {
+      fitScreen();
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const r = canvas.getBoundingClientRect();
       canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);

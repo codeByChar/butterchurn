@@ -19,7 +19,7 @@ import ShaderUtils from "./shaders/shaderUtils";
  *   color, paint   soft light added at the touch ([r,g,b], 0..1)
  */
 const MAX_TOUCHES = 10;
-const CELLS = 56; // grid cells along the shorter screen side
+const CELLS = 44; // grid cells along the shorter screen side
 
 export default class Touch {
   constructor(gl) {
@@ -86,13 +86,28 @@ export default class Touch {
     const { u, v, u2, v2 } = this;
     if (this.moving) {
       // Carry the motion along with itself (this is what rolls strokes into eddies).
+      // (Both fields are looked up at once, in grid units, to keep this cheap.)
+      const mx = nx - 0.0001;
+      const my = ny - 0.0001;
       for (let j = 0; j <= ny; j++) {
         for (let i = 0; i <= nx; i++) {
           const k = j * w + i;
-          const x = i / nx - u[k];
-          const y = j / ny - v[k];
-          u2[k] = this.sample(u, x, y);
-          v2[k] = this.sample(v, x, y);
+          let gx = i - u[k] * nx;
+          let gy = j - v[k] * ny;
+          gx = gx < 0 ? 0 : gx > mx ? mx : gx;
+          gy = gy < 0 ? 0 : gy > my ? my : gy;
+          const ii = gx | 0;
+          const jj = gy | 0;
+          const fx = gx - ii;
+          const fy = gy - jj;
+          const a = jj * w + ii;
+          const c = a + w;
+          const w00 = (1 - fx) * (1 - fy);
+          const w10 = fx * (1 - fy);
+          const w01 = (1 - fx) * fy;
+          const w11 = fx * fy;
+          u2[k] = u[a] * w00 + u[a + 1] * w10 + u[c] * w01 + u[c + 1] * w11;
+          v2[k] = v[a] * w00 + v[a + 1] * w10 + v[c] * w01 + v[c + 1] * w11;
         }
       }
       // Spread to the neighbours and calm down.
