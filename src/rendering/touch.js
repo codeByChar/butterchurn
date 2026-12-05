@@ -35,7 +35,7 @@ export default class Touch {
     this.settings = {
       calm: 0.965, // how much motion is left after each frame (closer to 1 = flows longer)
       spread: 0.18, // how much motion spreads to the neighbours each frame
-      grip: 0.65, // how firmly the liquid under a finger follows it
+      grip: 0.9, // how firmly the liquid under a finger follows it
       gain: 1.15, // the liquid moves a bit more than the finger: it feels lively
     };
     this.createShader();
@@ -184,7 +184,8 @@ export default class Touch {
         const sx = ix / meshWidth;
         // Sample from where the liquid came from, so the picture moves along with it.
         warpUVs[o] -= this.sample(this.u, sx, sy);
-        warpUVs[o + 1] -= this.sample(this.v, sx, sy);
+        // (The frame texture is stored upside down compared to the screen, so up is minus.)
+        warpUVs[o + 1] += this.sample(this.v, sx, sy);
         o += 2;
       }
     }
@@ -249,7 +250,7 @@ export default class Touch {
     const gl = this.gl;
     const minDim = Math.min(texsizeX, texsizeY);
     painting.forEach((t, i) => {
-      this.touchData.set([t.x, t.y, t.radius || 0.12, t.paint], i * 4);
+      this.touchData.set([t.x, 1 - t.y, t.radius || 0.12, t.paint], i * 4);
       this.colorData.set(t.color, i * 3);
     });
     gl.useProgram(this.program);

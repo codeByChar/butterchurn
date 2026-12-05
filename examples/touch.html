@@ -120,7 +120,8 @@
     }
     for (const k of Object.keys(scenes)) if (scenes[k].kind !== "video") pack[`🌿 ${scenes[k].name}`] = buildPreset(k);
     let names = Object.keys(pack);
-    const avoid = new Set(["blank", "creepy", "spiky", "metallic"]);
+    // Mirrored (kaleidoscope) presets copy your touch somewhere else, which feels like lag.
+    const avoid = new Set(["blank", "creepy", "spiky", "metallic", "symmetric"]);
     fetch("../presets/presetTags.json").then((r) => r.json()).then((tags) => {
       names = names.filter((n) => !tags[n] || !tags[n].t.some((t) => avoid.has(t)));
     }).catch(() => {});
@@ -292,7 +293,7 @@
       const paintOn = $("paint").classList.contains("on");
       for (const q of pointers.values()) {
         // Smooth the finger's speed a little so it feels like a brush, not a jitter.
-        q.vx = q.vx * 0.4 + (q.x - q.px) * 0.6; q.vy = q.vy * 0.4 + (q.y - q.py) * 0.6;
+        q.vx = q.vx * 0.15 + (q.x - q.px) * 0.85; q.vy = q.vy * 0.15 + (q.y - q.py) * 0.85;
         q.px = q.x; q.py = q.y;
         const speed = Math.hypot(q.vx, q.vy);
         touches.push({
