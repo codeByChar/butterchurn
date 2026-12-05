@@ -33,10 +33,10 @@ export default class Touch {
     this.moving = false;
     // How the liquid behaves; a page can change these.
     this.settings = {
-      calm: 0.965, // how much motion is left after each frame (closer to 1 = flows longer)
+      calm: 0.975, // how much motion is left after each frame (closer to 1 = flows longer)
       spread: 0.1, // how much motion spreads to the neighbours each frame
       grip: 0.9, // how firmly the liquid under a finger follows it
-      gain: 1.15, // the liquid moves a bit more than the finger: it feels lively
+      gain: 1.5, // the liquid moves a bit more than the finger: it feels lively
     };
     this.createShader();
   }
@@ -145,7 +145,9 @@ export default class Touch {
         ) {
           const ddx = (i / nx - t.x) * kx; // in units of the shorter side
           const ddy = (j / ny - t.y) * ky;
-          const f = Math.exp(-(ddx * ddx + ddy * ddy) / (r * r));
+          // Firm across the whole touch, soft only at the edge.
+          const q = (ddx * ddx + ddy * ddy) / (r * r);
+          const f = Math.exp(-q * q);
           if (f < 0.003) {
             continue;
           }
