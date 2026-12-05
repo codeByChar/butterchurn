@@ -37,8 +37,10 @@ export default class Touch {
       spread: 0.1, // how much motion spreads to the neighbours each frame
       grip: 0.9, // how firmly the liquid under a finger follows it
       gain: 1.5, // the liquid moves a bit more than the finger: it feels lively
+      bend: 6, // how far the finished image bends with the liquid (0 = off)
     };
     this.createShader();
+    this.createBendShader();
   }
 
   setTouches(touches) {
@@ -183,6 +185,7 @@ export default class Touch {
     for (let k = 0; k < u.length; k++) {
       m = Math.max(m, Math.abs(u[k]), Math.abs(v[k]));
     }
+    this.maxSpeed = m;
     this.moving = m > 1e-5 || this.touches.length > 0;
   }
 
@@ -206,6 +209,113 @@ export default class Touch {
         o += 2;
       }
     }
+  }
+
+  wantsBend() {
+    // Only while the bend would be visible (more than a fraction of a pixel).
+    return (
+      this.settings.bend > 0 &&
+      this.nx > 0 &&
+      (this.touches.length > 0 || this.maxSpeed * this.settings.bend > 3e-4)
+    );
+  }
+
+  // The finished image, drawn again with each point taken from where the liquid
+  // pushed it from. Springs back as the liquid calms down.
+  createBendShader() {
+    const gl = this.gl;
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(
+      vs,
+      `#version 300 es
+      in vec2 aPos;
+      out vec2 vUv;
+      void main(void) {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }`
+    );
+    gl.compileShader(vs);
+    const fs = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(
+      fs,
+      `#version 300 es
+      precision ${this.floatPrecision} float;
+      uniform sampler2D uImage;
+      uniform sampler2D uField;
+      uniform float uAmount;
+      in vec2 vUv;
+      out vec4 fragColor;
+      void main(void) {
+        vec2 f = texture(uField, vUv).rg;
+        vec2 uv = clamp(vUv - f * uAmount, 0.0, 1.0);
+        fragColor = vec4(textureLod(uImage, uv, 0.0).rgb, 1.0);
+      }`
+    );
+    gl.compileShader(fs);
+    this.bendProgram = gl.createProgram();
+    gl.attachShader(this.bendProgram, vs);
+    gl.attachShader(this.bendProgram, fs);
+    gl.linkProgram(this.bendProgram);
+    this.bendPos = gl.getAttribLocation(this.bendProgram, "aPos");
+    this.bendImage = gl.getUniformLocation(this.bendProgram, "uImage");
+    this.bendField = gl.getUniformLocation(this.bendProgram, "uField");
+    this.bendAmount = gl.getUniformLocation(this.bendProgram, "uAmount");
+    this.fieldTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  drawBent(imageTexture) {
+    const gl = this.gl;
+    const w = this.nx + 1;
+    const h = this.ny + 1;
+    if (!this.fieldData || this.fieldData.length !== w * h * 2) {
+      this.fieldData = new Float32Array(w * h * 2);
+    }
+    for (let k = 0; k < w * h; k++) {
+      this.fieldData[k * 2] = this.u[k];
+      this.fieldData[k * 2 + 1] = this.v[k];
+    }
+    gl.useProgram(this.bendProgram);
+    gl.disable(gl.BLEND);
+    // The preset passes leave sampler objects on units 0 and 1 (with mipmap filtering);
+    // take them off for this pass so our textures use their own settings.
+    gl.activeTexture(gl.TEXTURE0);
+    const sampler0 = gl.getParameter(gl.SAMPLER_BINDING);
+    gl.activeTexture(gl.TEXTURE1);
+    const sampler1 = gl.getParameter(gl.SAMPLER_BINDING);
+    gl.bindSampler(0, null);
+    gl.bindSampler(1, null);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RG16F,
+      w,
+      h,
+      0,
+      gl.RG,
+      gl.FLOAT,
+      this.fieldData
+    );
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, imageTexture);
+    gl.uniform1i(this.bendImage, 0);
+    gl.uniform1i(this.bendField, 1);
+    gl.uniform1f(this.bendAmount, this.settings.bend);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.positions, gl.STATIC_DRAW);
+    gl.vertexAttribPointer(this.bendPos, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(this.bendPos);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindSampler(0, sampler0);
+    gl.bindSampler(1, sampler1);
   }
 
   createShader() {

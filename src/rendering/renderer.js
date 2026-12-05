@@ -227,7 +227,8 @@ export default class Renderer {
     };
 
     if (preset.useWASM) {
-      this.preset.globalPools.perFrame.old_wave_mode.value = this.prevPreset.baseVals.wave_mode;
+      this.preset.globalPools.perFrame.old_wave_mode.value =
+        this.prevPreset.baseVals.wave_mode;
       this.preset.baseVals.old_wave_mode = this.prevPreset.baseVals.wave_mode;
       this.presetEquationRunner = new PresetEquationRunnerWASM(
         this.preset,
@@ -896,9 +897,8 @@ export default class Renderer {
 
     let mdVSFrameMixed;
     if (this.blending) {
-      this.prevMDVSFrame = this.prevPresetEquationRunner.runFrameEquations(
-        prevGlobalVars
-      );
+      this.prevMDVSFrame =
+        this.prevPresetEquationRunner.runFrameEquations(prevGlobalVars);
       this.runPixelEquations(
         this.prevPresetEquationRunner,
         this.prevMDVSFrame,
@@ -1134,7 +1134,10 @@ export default class Renderer {
   }
 
   renderToScreen() {
-    if (this.outputFXAA) {
+    // While fingers stir the liquid, the finished image is drawn once more, bent by it,
+    // so even presets that redraw everything from scratch react to touch.
+    const bend = this.touch.wantsBend();
+    if (this.outputFXAA || bend) {
       this.bindFrambufferAndSetViewport(
         this.compFrameBuffer,
         this.texsizeX,
@@ -1202,7 +1205,10 @@ export default class Renderer {
       }
     }
 
-    if (this.outputFXAA) {
+    if (bend) {
+      this.bindFrambufferAndSetViewport(null, this.width, this.height);
+      this.touch.drawBent(this.compTexture);
+    } else if (this.outputFXAA) {
       this.gl.bindTexture(this.gl.TEXTURE_2D, this.compTexture);
       this.gl.generateMipmap(this.gl.TEXTURE_2D);
 
