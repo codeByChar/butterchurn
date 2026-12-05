@@ -17,21 +17,32 @@ export default class Visualizer {
 
     const vizWidth = opts.width || 1200;
     const vizHeight = opts.height || 900;
-    if (window.OffscreenCanvas) {
-      this.internalCanvas = new OffscreenCanvas(vizWidth, vizHeight);
-    } else {
-      this.internalCanvas = document.createElement("canvas");
-      this.internalCanvas.width = vizWidth;
-      this.internalCanvas.height = vizHeight;
-    }
-
-    this.gl = this.internalCanvas.getContext("webgl2", {
+    const glOpts = {
       alpha: false,
       antialias: false,
       depth: false,
       stencil: false,
       premultipliedAlpha: false,
-    });
+    };
+    this.gl = null;
+    if (window.OffscreenCanvas) {
+      this.internalCanvas = new OffscreenCanvas(vizWidth, vizHeight);
+      try {
+        this.gl = this.internalCanvas.getContext("webgl2", glOpts);
+      } catch (e) {
+        this.gl = null;
+      }
+    }
+    // Some browsers (Safari on iOS 16) have OffscreenCanvas but no WebGL on it.
+    if (!this.gl) {
+      this.internalCanvas = document.createElement("canvas");
+      this.internalCanvas.width = vizWidth;
+      this.internalCanvas.height = vizHeight;
+      this.gl = this.internalCanvas.getContext("webgl2", glOpts);
+    }
+    if (!this.gl) {
+      throw new Error("WebGL 2 is not available in this browser");
+    }
 
     this.outputGl = canvas.getContext('2d', { willReadFrequently: false });
 

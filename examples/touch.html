@@ -27,6 +27,7 @@
     #start h1 { font: italic 400 44px/1.1 var(--serif); margin: 0 0 14px; }
     #start p { margin: 0; color: var(--mute); max-width: 420px; }
     #start.hidden { display: none; }
+    #err { margin-top: 18px; color: #ff9c8a; font-size: 12px; }
 
     #bar { position: fixed; z-index: 3; top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 14px);
       display: flex; gap: 18px; transition: opacity 1s ease; }
@@ -48,6 +49,7 @@
     <h1>Smudge</h1>
     <p>Touch anywhere. Drag to smear, circle to swirl, two fingers to twist and pinch,
       double-tap for the next one.</p>
+    <p id="err"></p>
   </div>
 
   <div id="bar">
@@ -58,6 +60,15 @@
   </div>
   <div id="name"></div>
 
+  <script>
+    // If anything breaks while loading, say so instead of staying black.
+    window.addEventListener("error", (e) => {
+      if (window.__playing) return;
+      const el = document.getElementById("err");
+      if (el && !el.textContent) el.textContent = "Something went wrong: " + (e.message || e.filename || "a file did not load");
+      document.getElementById("start").classList.remove("hidden");
+    }, true);
+  </script>
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresets.min.js"></script>
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsExtra.min.js"></script>
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsExtra2.min.js"></script>
@@ -123,7 +134,14 @@
     }
     function show(name, blend = 2) {
       current = name;
-      viz.loadPreset(pack[name], blend);
+      try { viz.loadPreset(pack[name], blend); } catch (e) {
+        // This phone can't run that one: drop it and take another.
+        console.warn("preset failed", name, e);
+        names = names.filter((n) => n !== name);
+        if ((show.fails = (show.fails || 0) + 1) > 8) throw e;
+        return show(names[Math.floor(Math.random() * names.length)], blend);
+      }
+      show.fails = 0;
       recent.push(name); if (recent.length > 30) recent.shift();
       $("love").classList.toggle("on", loved.has(name));
       $("name").textContent = name;
@@ -143,13 +161,21 @@
     async function begin() {
       if (started) return;
       started = true;
+      // Don't wait for the sound to unlock: on iPhones that can take a while (or never
+      // finish when the phone is busy), and the picture shouldn't wait for it.
+      ac.resume().catch(() => {});
+      try {
+        noise.start(); hum.start();
+        const [w, h] = size();
+        viz = butterchurn.createVisualizer(ac, canvas, { width: w, height: h, pixelRatio: 1 });
+        viz.connectAudio(mix);
+        next();
+      } catch (e) {
+        started = false; viz = null;
+        return oops(e);
+      }
       $("start").classList.add("hidden");
-      await ac.resume();
-      noise.start(); hum.start();
-      const [w, h] = size();
-      viz = butterchurn.createVisualizer(ac, canvas, { width: w, height: h, pixelRatio: 1 });
-      viz.connectAudio(mix);
-      next();
+      window.__playing = true;
       requestAnimationFrame(frame);
       // Keep the screen on while playing.
       try { await navigator.wakeLock.request("screen"); } catch {}
@@ -248,7 +274,7 @@
       band.frequency.setTargetAtTime(80 * Math.pow(70, y), ac.currentTime, 0.05);
       touchGain.gain.setTargetAtTime(n ? 0.15 + 1.2 * Math.min(1, energy) : 0, ac.currentTime, n ? 0.03 : 0.25);
 
-      viz.render();
+      try { viz.render(); } catch (e) { console.warn(e); next(); }
       requestAnimationFrame(frame);
     }
 
@@ -282,6 +308,11 @@
       document.body.classList.add("quiet");
       clearTimeout(quietTimer);
       quietTimer = setTimeout(() => document.body.classList.remove("quiet"), 2500);
+    }
+
+    function oops(e) {
+      $("start").classList.remove("hidden");
+      $("err").textContent = "Something went wrong: " + (e && e.message ? e.message : e);
     }
 
     window.__smudge = { get current() { return current; }, next, pointers };
