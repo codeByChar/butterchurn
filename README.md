@@ -105,6 +105,24 @@ Nothing leaves your computer; without Ollama it falls back to word matching.
 
 Want to make your own? See [presets/MAKING-PRESETS.md](presets/MAKING-PRESETS.md).
 
+### How the page is built
+
+`examples/nature.html` is only the panel's markup. Its code lives in `examples/app/`:
+
+| File | What it does |
+|---|---|
+| `main.js` | wires the parts together |
+| `stage.js` | the visualizer and what is on it (presets, scenes, ♥ and ✕) |
+| `listening.js` | how loud and bright the music is |
+| `sources.js` | where the sound comes from: this computer, files, an input device |
+| `lyrics.js` | what the lyrics picture and how they feel (and Ollama, if it runs) |
+| `director.js` | what to show and when to change it, on the beat |
+| `media.js` | your own video or image |
+| `nature.css` | the look of the panel |
+
+The parts share one `app` object; each adds its functions to it and reaches the others
+through it. The beat tracker, lyric reading and preset matching are in `presets/`.
+
 ## Smudge: touch the visuals (phone)
 
 `examples/touch.html` is made for phones: fullscreen, no panel. Your fingers stir a small
