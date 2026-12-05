@@ -49,6 +49,13 @@
       text-shadow: 0 1px 4px #000; pointer-events: none; }
     #diag:empty { display: none; }
     body.quiet #bar { opacity: 0; pointer-events: none; }
+    /* Opened from the Home Screen, iOS can report the page one status bar shorter than the
+       screen; reach past it. (fitScreen() also sets the exact size from the screen.) */
+    @media (display-mode: standalone), (display-mode: fullscreen) {
+      html, body { height: calc(100% + env(safe-area-inset-top)); }
+      canvas, #start { height: calc(100lvh + env(safe-area-inset-top)); }
+    }
+    #ver { position: absolute; left: 12vw; bottom: calc(env(safe-area-inset-bottom) + 18px); color: #4a463f; font-size: 11px; }
   </style>
 </head>
 <body>
@@ -60,6 +67,7 @@
       double-tap for the next one (the lock keeps the one you like).</p>
     <p id="state">loading…</p>
     <p id="err"></p>
+    <span id="ver"></span>
   </div>
 
   <div id="bar">
@@ -76,7 +84,8 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v10";
+    const BUILD = "v11";
+    window.addEventListener("DOMContentLoaded", () => { document.getElementById("ver").textContent = BUILD; });
     function report(msg) {
       if (window.__playing) return;
       const el = document.getElementById("err");
@@ -172,7 +181,7 @@
       if (!standalone || !window.screen) return;
       const portrait = innerHeight >= innerWidth;
       const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
-      for (const el of [canvas, $("start")]) {
+      for (const el of [document.documentElement, document.body, canvas, $("start")]) {
         el.style.width = (portrait ? short : long) + "px";
         el.style.height = (portrait ? long : short) + "px";
       }
@@ -191,9 +200,15 @@
       }
       return [canvas.width, canvas.height];
     }
+    // Motion vectors (MilkDrop's grid of flow dots) look like a glitch on a phone, and
+    // touches push them around oddly, so Smudge leaves them out.
+    function forPhone(preset) {
+      if (!preset || !preset.baseVals) return preset;
+      return { ...preset, baseVals: { ...preset.baseVals, mv_a: 0 } };
+    }
     function show(name, blend = 2) {
       current = name;
-      try { viz.loadPreset(pack[name], blend); } catch (e) {
+      try { viz.loadPreset(forPhone(pack[name]), blend); } catch (e) {
         // This phone can't run that one: drop it and take another.
         console.warn("preset failed", name, e);
         names = names.filter((n) => n !== name);
