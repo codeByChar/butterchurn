@@ -84,7 +84,7 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v12";
+    const BUILD = "v13";
     window.addEventListener("DOMContentLoaded", () => { document.getElementById("ver").textContent = BUILD; });
     function report(msg) {
       if (window.__playing) return;
@@ -250,7 +250,7 @@
         if (!begin.sound) { noise.start(); hum.start(); begin.sound = true; }
         step = "graphics";
         const [w, h] = size();
-        viz = butterchurn.createVisualizer(ac, canvas, { width: w, height: h, pixelRatio: 1 });
+        viz = butterchurn.createVisualizer(ac, canvas, { width: w, height: h, pixelRatio: 1, direct: true });
         size();
         step = "connecting sound";
         viz.connectAudio(mix);
@@ -415,23 +415,22 @@
     const origErr = console.error.bind(console), origWarn = console.warn.bind(console);
     console.error = (...a) => { lastErr = a.map(String).join(" ").slice(0, 300); origErr(...a); };
     console.warn = (...a) => { lastErr = a.map(String).join(" ").slice(0, 300); origWarn(...a); };
+    // Frames per second and what the page knows, for a screenshot when something looks wrong.
+    let lastCheck = { t: performance.now(), frames: 0 };
     function checkPicture() {
-      let bright = -1;
-      try {
-        const d = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-        let sum = 0, n = 0;
-        for (let i = 0; i < d.length; i += 4 * 97) { sum += d[i] + d[i + 1] + d[i + 2]; n++; }
-        bright = sum / n / 3;
-      } catch (e) { lastErr = "read: " + e.message; }
-      setTimeout(checkPicture, 3000);
+      setTimeout(checkPicture, 2000);
+      const now = performance.now();
+      const fps = ((frames - lastCheck.frames) * 1000) / (now - lastCheck.t);
+      lastCheck = { t: now, frames };
       const gl = viz && viz.gl;
       let gpu = "?";
       try { const ext = gl.getExtension("WEBGL_debug_renderer_info"); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch {}
+      const r = viz && viz.renderer;
       $("diag").textContent = [
-        `${BUILD}  brightness ${bright.toFixed(1)}  frames ${frames}`,
-        `canvas ${canvas.width}x${canvas.height}  inner ${viz && viz.internalCanvas ? viz.internalCanvas.constructor.name : "-"}`,
+        `${BUILD}  ${fps.toFixed(0)} frames/s`,
+        `canvas ${canvas.width}x${canvas.height}  ${viz && viz.direct ? "direct" : "copied"}  grid ${r ? r.mesh_width + "x" + r.mesh_height : "-"}`,
         `webgl ${gl ? "yes" : "no"}${gl && gl.isContextLost() ? " (lost)" : ""}  gpu ${gpu}`,
-        `audio ${ac.state} ${ac.sampleRate}  preset ${current}`,
+        `audio ${ac.state}  preset ${current}`,
         lastErr ? "last: " + lastErr : "no errors",
       ].join("\n");
     }

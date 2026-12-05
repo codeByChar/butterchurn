@@ -34,7 +34,16 @@ export default class Visualizer {
       (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua));
     const useOffscreen =
       opts.offscreen !== undefined ? opts.offscreen : !appleWebKit;
-    if (window.OffscreenCanvas && useOffscreen) {
+    // direct: draw straight into the page's canvas instead of drawing on a hidden one and
+    // copying it over every frame. Fastest, especially on phones (Safari copies slowly).
+    if (opts.direct) {
+      this.internalCanvas = canvas;
+      canvas.width = vizWidth;
+      canvas.height = vizHeight;
+      this.gl = canvas.getContext("webgl2", glOpts);
+      this.direct = !!this.gl;
+    }
+    if (!this.gl && window.OffscreenCanvas && useOffscreen) {
       this.internalCanvas = new OffscreenCanvas(vizWidth, vizHeight);
       try {
         this.gl = this.internalCanvas.getContext("webgl2", glOpts);
@@ -53,7 +62,9 @@ export default class Visualizer {
       throw new Error("WebGL 2 is not available in this browser");
     }
 
-    this.outputGl = canvas.getContext('2d', { willReadFrequently: false });
+    this.outputGl = this.direct
+      ? null
+      : canvas.getContext("2d", { willReadFrequently: false });
 
     this.baseValsDefaults = {
       decay: 0.98,
@@ -805,6 +816,10 @@ export default class Visualizer {
   }
 
   setCanvas(canvas) {
+    if (this.direct) {
+      // Drawing straight into the first canvas; it can't move to another one.
+      return;
+    }
     this.outputGl = canvas.getContext('2d', { willReadFrequently: false });
   }
 
