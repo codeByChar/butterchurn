@@ -25,7 +25,16 @@ export default class Visualizer {
       premultipliedAlpha: false,
     };
     this.gl = null;
-    if (window.OffscreenCanvas) {
+    // Safari (and every browser on iPhone/iPad, which all use Safari's engine) has been
+    // unreliable at copying a WebGL OffscreenCanvas to the page, so it gets a normal canvas.
+    const ua = navigator.userAgent || "";
+    const appleWebKit =
+      /iPhone|iPad|iPod/.test(ua) ||
+      (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ||
+      (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua));
+    const useOffscreen =
+      opts.offscreen !== undefined ? opts.offscreen : !appleWebKit;
+    if (window.OffscreenCanvas && useOffscreen) {
       this.internalCanvas = new OffscreenCanvas(vizWidth, vizHeight);
       try {
         this.gl = this.internalCanvas.getContext("webgl2", glOpts);

@@ -27,6 +27,7 @@
     #start h1 { font: italic 400 44px/1.1 var(--serif); margin: 0 0 14px; }
     #start p { margin: 0; color: var(--mute); max-width: 420px; }
     #start.hidden { display: none; }
+    #state { margin-top: 22px; color: var(--ink); font-size: 12px; letter-spacing: 0.04em; }
     #err { margin-top: 18px; color: #ff9c8a; font-size: 12px; }
 
     #bar { position: fixed; z-index: 3; top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 14px);
@@ -39,6 +40,10 @@
       text-align: center; font: italic 14px var(--serif); color: var(--ink); text-shadow: 0 1px 10px #000;
       opacity: 0; transition: opacity 1.2s ease; pointer-events: none; padding: 0 24px; }
     #name.show { opacity: 0.85; transition: opacity 0.2s ease; }
+    #diag { position: fixed; z-index: 4; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 56px);
+      margin: 0; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #ffd8a8; white-space: pre-wrap;
+      text-shadow: 0 1px 4px #000; pointer-events: none; }
+    #diag:empty { display: none; }
     body.quiet #bar { opacity: 0; pointer-events: none; }
   </style>
 </head>
@@ -49,6 +54,7 @@
     <h1>Smudge</h1>
     <p>Touch anywhere. Drag to smear, circle to swirl, two fingers to twist and pinch,
       double-tap for the next one.</p>
+    <p id="state">loading…</p>
     <p id="err"></p>
   </div>
 
@@ -59,15 +65,39 @@
     <button id="next" title="Next (or double-tap)">→</button>
   </div>
   <div id="name"></div>
+  <pre id="diag"></pre>
 
   <script>
     // If anything breaks while loading, say so instead of staying black.
-    window.addEventListener("error", (e) => {
+    // If anything breaks while loading or starting, say so on the start screen.
+    const BUILD = "v4";
+    function report(msg) {
       if (window.__playing) return;
       const el = document.getElementById("err");
-      if (el && !el.textContent) el.textContent = "Something went wrong: " + (e.message || e.filename || "a file did not load");
+      if (el) el.textContent += (el.textContent ? "\n" : "") + msg + " (" + BUILD + ")";
       document.getElementById("start").classList.remove("hidden");
+    }
+    window.addEventListener("error", (e) => {
+      const what = e.message || (e.target && (e.target.src || e.target.href)
+        ? "could not load " + (e.target.src || e.target.href).split("/").pop() : "a file did not load");
+      report("Something went wrong: " + what);
     }, true);
+    window.addEventListener("unhandledrejection", (e) => {
+      report("Something went wrong: " + ((e.reason && e.reason.message) || e.reason));
+    });
+    // A tap before everything has loaded is remembered and starts it once ready.
+    window.__startTapped = false;
+    window.addEventListener("DOMContentLoaded", () => {
+      const tap = () => {
+        if (window.__begin) window.__begin();
+        else { window.__startTapped = true; document.getElementById("state").textContent = "loading… it starts by itself in a moment"; }
+      };
+      const start = document.getElementById("start");
+      start.addEventListener("pointerdown", (e) => { e.preventDefault(); tap(); });
+      start.addEventListener("touchend", (e) => { e.preventDefault(); tap(); });
+      start.addEventListener("click", tap);
+      setTimeout(() => { if (!window.__begin) document.getElementById("state").textContent = "still loading… (slow connection?) " + BUILD; }, 12000);
+    });
   </script>
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresets.min.js"></script>
   <script src="../node_modules/butterchurn-presets-js/lib/butterchurnPresetsExtra.min.js"></script>
@@ -164,23 +194,32 @@
       // Don't wait for the sound to unlock: on iPhones that can take a while (or never
       // finish when the phone is busy), and the picture shouldn't wait for it.
       ac.resume().catch(() => {});
+      let step = "sound";
       try {
-        noise.start(); hum.start();
+        $("state").textContent = "starting…";
+        if (!begin.sound) { noise.start(); hum.start(); begin.sound = true; }
+        step = "graphics";
         const [w, h] = size();
         viz = butterchurn.createVisualizer(ac, canvas, { width: w, height: h, pixelRatio: 1 });
+        step = "connecting sound";
         viz.connectAudio(mix);
+        step = "first visual";
         next();
       } catch (e) {
+        e.message = "while starting " + step + ": " + e.message;
         started = false; viz = null;
         return oops(e);
       }
       $("start").classList.add("hidden");
       window.__playing = true;
       requestAnimationFrame(frame);
+      setTimeout(checkPicture, 3000);
       // Keep the screen on while playing.
       try { await navigator.wakeLock.request("screen"); } catch {}
     }
-    $("start").addEventListener("pointerdown", (e) => { e.preventDefault(); begin(); });
+    window.__begin = begin;
+    $("state").textContent = "tap to start";
+    if (window.__startTapped) begin();
     addEventListener("resize", () => { if (viz) { const [w, h] = size(); viz.setRendererSize(w, h); } });
     document.addEventListener("visibilitychange", async () => {
       if (!document.hidden && viz) { ac.resume(); try { await navigator.wakeLock.request("screen"); } catch {} }
@@ -274,7 +313,7 @@
       band.frequency.setTargetAtTime(80 * Math.pow(70, y), ac.currentTime, 0.05);
       touchGain.gain.setTargetAtTime(n ? 0.15 + 1.2 * Math.min(1, energy) : 0, ac.currentTime, n ? 0.03 : 0.25);
 
-      try { viz.render(); } catch (e) { console.warn(e); next(); }
+      try { viz.render(); frames++; } catch (e) { console.warn(e); next(); }
       requestAnimationFrame(frame);
     }
 
@@ -310,9 +349,37 @@
       quietTimer = setTimeout(() => document.body.classList.remove("quiet"), 2500);
     }
 
+    // If the screen is still black after a few seconds, show what the page knows,
+    // so a screenshot says what's wrong. (Add ?debug to the address to always see it.)
+    let frames = 0, lastErr = "";
+    const origErr = console.error.bind(console), origWarn = console.warn.bind(console);
+    console.error = (...a) => { lastErr = a.map(String).join(" ").slice(0, 300); origErr(...a); };
+    console.warn = (...a) => { lastErr = a.map(String).join(" ").slice(0, 300); origWarn(...a); };
+    function checkPicture() {
+      let bright = -1;
+      try {
+        const d = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        let sum = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4 * 97) { sum += d[i] + d[i + 1] + d[i + 2]; n++; }
+        bright = sum / n / 3;
+      } catch (e) { lastErr = "read: " + e.message; }
+      if (bright > 2 && !/debug/.test(location.search)) return;
+      const gl = viz && viz.gl;
+      let gpu = "?";
+      try { const ext = gl.getExtension("WEBGL_debug_renderer_info"); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch {}
+      $("diag").textContent = [
+        `${BUILD}  brightness ${bright.toFixed(1)}  frames ${frames}`,
+        `canvas ${canvas.width}x${canvas.height}  inner ${viz && viz.internalCanvas ? viz.internalCanvas.constructor.name : "-"}`,
+        `webgl ${gl ? "yes" : "no"}${gl && gl.isContextLost() ? " (lost)" : ""}  gpu ${gpu}`,
+        `audio ${ac.state} ${ac.sampleRate}  preset ${current}`,
+        lastErr ? "last: " + lastErr : "no errors",
+      ].join("\n");
+      setTimeout(checkPicture, 3000);
+    }
+
     function oops(e) {
-      $("start").classList.remove("hidden");
-      $("err").textContent = "Something went wrong: " + (e && e.message ? e.message : e);
+      $("state").textContent = "tap to try again";
+      report("Something went wrong: " + (e && e.message ? e.message : e));
     }
 
     window.__smudge = { get current() { return current; }, next, pointers };
