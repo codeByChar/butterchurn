@@ -127,8 +127,9 @@ export function lyricFeel(text) {
 /** The tag with the most weight, or null. */
 export function topTag(tags) {
   let best = null, bv = 0;
-  // Skip only the tags you'd rather not see (blank, creepy, spiky, metallic), not mild ones.
-  for (const [k, v] of Object.entries(tags)) if (v > bv && !(taste[k] < -1)) { best = k; bv = v; }
+  // Never one you'd rather not see (also not the mildly disliked geometric/symmetric):
+  // a cue jumps straight to it, so it has to be something you like.
+  for (const [k, v] of Object.entries(tags)) if (v > bv && !(taste[k] < 0)) { best = k; bv = v; }
   return best;
 }
 

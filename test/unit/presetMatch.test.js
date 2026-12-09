@@ -34,10 +34,13 @@ describe("topTag", () => {
   test("picks the strongest tag", () => {
     expect(topTag({ water: 1, fire: 2 })).toBe("fire");
   });
-  test("skips tags you'd rather not see, but not mild ones", () => {
+  test("never a tag you'd rather not see, even a mildly disliked one", () => {
     expect(topTag({ spiky: 5, water: 1 })).toBe("water");
     expect(topTag({ creepy: 5, metallic: 4 })).toBeNull();
-    expect(topTag({ symmetric: 2, water: 1 })).toBe("symmetric");
+    expect(topTag({ geometric: 3, symmetric: 2, water: 1 })).toBe("water");
+  });
+  test("a line about the city doesn't jump to geometric presets", () => {
+    expect(topTag(lyricTags("behind these walls in the city of lines").tags)).not.toBe("geometric");
   });
   test("nothing to pick", () => {
     expect(topTag({})).toBeNull();
