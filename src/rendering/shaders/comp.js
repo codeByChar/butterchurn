@@ -1,4 +1,5 @@
 import ShaderUtils from "./shaderUtils";
+import Palette from "../palette";
 import { getRNG } from "../../utils/rngContext";
 
 export default class CompShader {
@@ -7,6 +8,7 @@ export default class CompShader {
     this.noise = noise;
     this.image = image;
     this.rng = getRNG();
+    this.palette = null; // setPalette
 
     this.mesh_width = opts.mesh_width;
     this.mesh_height = opts.mesh_height;
@@ -344,6 +346,8 @@ export default class CompShader {
 
       uniform float fShader;
 
+      ${Palette.glsl}
+
       float PI = ${Math.PI};
 
       ${fragShaderHeaderText}
@@ -359,6 +363,8 @@ export default class CompShader {
         vec3 hue_shader = vColor.rgb;
 
         ${fragShaderText}
+
+        ${Palette.apply}
 
         fragColor = vec4(ret, vColor.a);
       }
@@ -550,6 +556,7 @@ export default class CompShader {
       "rand_frame"
     );
     this.fShaderLoc = this.gl.getUniformLocation(this.shaderProgram, "fShader");
+    this.paletteLocs = Palette.locations(this.gl, this.shaderProgram);
 
     this.qaLoc = this.gl.getUniformLocation(this.shaderProgram, "_qa");
     this.qbLoc = this.gl.getUniformLocation(this.shaderProgram, "_qb");
@@ -584,6 +591,11 @@ export default class CompShader {
         `sampler_${userTexture.sampler}`
       );
     }
+  }
+
+  // Recolour the finished picture: colors is three [r, g, b] (0-1), amount 0-1 (0 = off).
+  setPalette(palette) {
+    this.palette = palette && palette.amount > 0 ? palette : null;
   }
 
   updateShader(shaderText) {
@@ -922,6 +934,7 @@ export default class CompShader {
       ])
     );
     this.gl.uniform1f(this.fShaderLoc, mdVSFrame.fshader);
+    Palette.setUniforms(this.gl, this.paletteLocs, this.palette);
 
     this.gl.uniform4fv(
       this.qaLoc,

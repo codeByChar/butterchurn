@@ -214,11 +214,11 @@ describe("the visualizer page", () => {
       return window.__nature.app.colors.current();
     }, text);
     await page.select("#colors", "auto");
-    expect(await mood("I'm crying alone tonight, tears like rain, I miss you")).toBe("cool");
-    expect(await mood("dancing in the sun, so happy, we feel alive and free")).toBe("warm");
-    await page.select("#colors", "pastel");
-    expect(await mood("tears and rain, so sad")).toBe("pastel");
-    expect(await page.evaluate(() => localStorage.getItem("bc-colors"))).toBe("pastel");
+    expect(await mood("I'm crying alone tonight, tears like rain, I miss you")).toBe("moonlight");
+    expect(await mood("dancing in the sun, so happy, we feel alive and free")).toBe("sunset");
+    await page.select("#colors", "forest");
+    expect(await mood("tears and rain, so sad")).toBe("forest");
+    expect(await page.evaluate(() => localStorage.getItem("bc-colors"))).toBe("forest");
     await page.select("#colors", "auto");
   });
 

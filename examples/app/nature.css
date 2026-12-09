@@ -5,11 +5,7 @@
   --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif; }
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden;
   font: 13px/1.5 var(--sans); color: var(--ink); }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; transition: filter 4s ease; }
-/* Warm or cool light over the picture (colors.js). */
-#tint { position: fixed; inset: 0; pointer-events: none; mix-blend-mode: soft-light; opacity: 0;
-  transition: opacity 4s ease, background-color 4s ease; }
-body.natural #tint { display: none; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 /* Natural style: the original file, shown by the browser itself at full quality. */
 #media { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; background: #000; }
 body.natural #media { display: block; }

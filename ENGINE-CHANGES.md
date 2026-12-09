@@ -1,7 +1,7 @@
 # Changes to the butterchurn engine
 
 This fork adds pages (Smudge, the visualizer page) on top of butterchurn. Almost all of
-that lives in `examples/` and `presets/`. The engine itself (`src/`) has only five
+that lives in `examples/` and `presets/`. The engine itself (`src/`) has only six
 additions, kept small and separate. Each one does nothing unless a page asks for it.
 
 Compared with upstream `jberg/butterchurn` (merge base `fbac2f6`):
@@ -10,8 +10,10 @@ Compared with upstream `jberg/butterchurn` (merge base `fbac2f6`):
 | --- | --- |
 | `src/rendering/touch.js` | new: the touch liquid (all of the touch code) |
 | `src/rendering/speed.js` | new: slow motion for any preset |
-| `src/rendering/renderer.js` | small hooks that call into `touch.js`, `speed.js` and the video textures |
-| `src/visualizer.js` | how the canvas is chosen, plus 3 public methods |
+| `src/rendering/palette.js` | new: recolour any preset into a palette |
+| `src/rendering/shaders/comp.js` | includes `palette.js` (3 lines) |
+| `src/rendering/renderer.js` | small hooks that call into `touch.js`, `speed.js`, the palette and the video textures |
+| `src/visualizer.js` | how the canvas is chosen, plus 5 public methods |
 | `src/image/imageTextures.js` | video and image textures |
 
 The upstream pixel-for-pixel tests (`pnpm test:visual`: 20 presets, JS and WASM,
@@ -110,6 +112,32 @@ different look (darker, or washed out). The visualizer page therefore uses 0.6 f
 calm music and about 1 for driving music (`examples/app/listening.js`). It was measured
 on 10 presets: at 0.65, the change from frame to frame halves and the median brightness
 stays the same.
+
+## 5. Palette: recolour any preset
+
+`visualizer.setPalette({ colors: [[r, g, b], [r, g, b], [r, g, b]], amount })`, or
+`null` for the preset's own colours. Colours are 0-1, amount 0-1.
+
+A preset's colours come from many places: wave, shape and border colours (often
+changed every frame by its equations), the warp and comp shaders, and the feedback
+of earlier frames. Changing each of those would only work for some presets. Instead
+the comp pass, which every preset ends with, recolours the finished picture: each
+pixel keeps its brightness, and its hue picks a colour from the palette (a ring
+through the three colours). Colourless parts take it by brightness (dark, middle,
+light). So a preset keeps its shapes, light and colour changes, only in the palette's
+colours. The comp pass only shows the frame; it isn't fed back, so the preset's own
+feedback is not changed.
+
+All of the shader code and the uniforms are in `palette.js`. `comp.js` includes its
+GLSL, adds one line after the preset's comp code, and sets the uniforms each frame.
+`renderer.setPalette` passes the palette to both comp shaders (the current preset and
+the one it blends from).
+
+**Cost when unused:** with no palette, `bc_pal_amount` is 0 and the shader skips the
+line, so the picture is exactly as before (checked by `pnpm test:visual`).
+
+The visualizer page picks the palette by mood or lets you fix one
+(`examples/app/colors.js`) and fades between them over a few seconds.
 
 ## Keeping it this way
 

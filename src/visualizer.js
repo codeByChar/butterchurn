@@ -808,6 +808,16 @@ export default class Visualizer {
     this.renderer.setSpeed(speed);
   }
 
+  /**
+   * Recolour every preset into a palette, keeping its brightness and shapes: each
+   * colour of the preset is mapped by its hue onto the three palette colours.
+   * @param {{colors: number[][], amount: number}|null} palette three [r, g, b]
+   *   (0-1) and how strongly (0-1); null or amount 0 turns it off.
+   */
+  setPalette(palette) {
+    this.renderer.setPalette(palette);
+  }
+
   // Use a playing <video> element (or an image or canvas) as a texture: presets read it
   // as `uniform sampler2D sampler_<name>;`
   setVideoTexture(name, video) {

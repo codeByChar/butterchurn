@@ -8,7 +8,7 @@
  *   director.js   what to show and when to change it
  *   media.js      your own video or image
  *   punch.js      makes the presets kick exactly on the beat you hear
- *   colors.js     the colours: by the mood, or the one you pick
+ *   colors.js     recolours the presets: a palette by the mood, or the one you pick
  *
  * They share one `app` object: each part adds its functions to it, and reads the
  * others' through it.

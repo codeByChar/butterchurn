@@ -837,6 +837,11 @@ export default class Renderer {
     this.speed = speed;
   }
 
+  setPalette(palette) {
+    this.compShader.setPalette(palette);
+    this.prevCompShader.setPalette(palette);
+  }
+
   setVideoTexture(name, video) {
     this.image.setVideo(name, video);
   }
