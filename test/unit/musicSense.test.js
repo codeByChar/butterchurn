@@ -82,6 +82,12 @@ describe("the beat tracker", () => {
       const kickAt = start + Math.round((t + sense.state.lead - start) / 0.5) * 0.5;
       expect(Math.abs(t - (kickAt - sense.state.lead))).toBeLessThan(0.035);
     }
+    // It also says when the next beat will be heard: on a kick, `lead` early.
+    expect(sense.state.onGrid).toBe(true);
+    const k = (sense.state.nextBeatAt + sense.state.lead - start) / 0.5;
+    expect(Math.abs(k - Math.round(k)) * 0.5).toBeLessThan(0.035);
+    expect(sense.state.nextBeatAt).toBeGreaterThan(ctx.currentTime - 0.05);
+    expect(sense.state.nextIsDown).toBe(Math.round(k) % 4 === 0);
     // One beat per kick: none doubled, none missing.
     for (let i = 1; i < late.length; i++) expect(late[i] - late[i - 1]).toBeCloseTo(0.5, 1);
 

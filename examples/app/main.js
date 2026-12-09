@@ -7,6 +7,7 @@
  *   lyrics.js     what the lyrics picture and how they feel
  *   director.js   what to show and when to change it
  *   media.js      your own video or image
+ *   punch.js      makes the presets kick exactly on the beat you hear
  *
  * They share one `app` object: each part adds its functions to it, and reads the
  * others' through it.
@@ -18,6 +19,7 @@ import { createSources } from "./sources.js";
 import { createLyrics } from "./lyrics.js";
 import { createDirector } from "./director.js";
 import { createMedia } from "./media.js";
+import { createPunch } from "./punch.js";
 
 const $ = (id) => document.getElementById(id);
 const audioContext = new AudioContext();
@@ -43,6 +45,7 @@ app.director = createDirector(app);
 app.lyrics = createLyrics(app);
 app.media = createMedia(app);
 app.sources = createSources(app);
+app.punch = createPunch(app);
 
 // The first sound starts everything.
 app.start = function start() {

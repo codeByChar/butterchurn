@@ -118,6 +118,7 @@ Want to make your own? See [presets/MAKING-PRESETS.md](presets/MAKING-PRESETS.md
 | `lyrics.js` | what the lyrics picture and how they feel (and Ollama, if it runs) |
 | `director.js` | what to show and when to change it, on the beat |
 | `media.js` | your own video or image |
+| `punch.js` | makes the presets kick exactly on the beat you hear ("on the beat") |
 | `nature.css` | the look of the panel |
 
 The parts share one `app` object; each adds its functions to it and reaches the others

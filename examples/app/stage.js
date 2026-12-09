@@ -55,7 +55,9 @@ export function createStage(app) {
     app.visualizer = butterchurn.createVisualizer(app.audioContext, canvas, { width: w, height: h, pixelRatio: 1 });
     const { sense } = app;
     (function loop() {
-      sense.update(); sense.frame();
+      sense.update();
+      const M = sense.frame();
+      app.punch.onFrame(M);
       app.director.onBeatFrame();
       app.visualizer.render();
       requestAnimationFrame(loop);

@@ -17,6 +17,9 @@
  *   energy   0..1     how big this part of the song is (0 = quietest, 1 = loudest so far)
  *   drop     true on the frame a big change arrives (quiet → loud)
  *   bpm, conf (0..1 how sure the tempo is), mood (set by the page)
+ *   onGrid   true while beats are predicted (they fire when you hear them); then
+ *            nextBeatAt is when the next one will be heard (audio clock), nextIsDown
+ *            whether it starts a bar
  */
 
 const RATE = 100; // onset envelope samples per second
@@ -42,6 +45,8 @@ export function createMusicSense(audioContext) {
   const out = {
     live: false, pulse: 0, beat: false, downbeat: false, energy: 0.5, drop: false,
     bpm: 0, conf: 0, mood: 1, lead: 0.09,
+    onGrid: false, // beats are predicted (on time), not just detected (late by the capture delay)
+    nextBeatAt: 0, nextIsDown: false, // when you will hear the next beat (audio clock), and if it starts a bar
   };
   let beats = 0, downs = 0, drops = 0; // counted between drawn frames
   let seenBeats = 0, seenDowns = 0, seenDrops = 0;
@@ -219,6 +224,7 @@ export function createMusicSense(audioContext) {
     }
     // Keep predicting only while the music keeps confirming the grid (one missed beat is fine).
     const predicted = period && out.conf > 0.3 && now - lastConfirmed < 2.3 * period + 0.1;
+    out.onGrid = !!predicted;
     if (predicted) {
       while (now >= nextBeat - out.lead) {
         const slot = beatIndex % 4;
@@ -231,6 +237,8 @@ export function createMusicSense(audioContext) {
         beatIndex++;
         nextBeat += period;
       }
+      out.nextBeatAt = nextBeat - out.lead;
+      out.nextIsDown = beatIndex % 4 === downSlot;
     } else {
       if (isLowOnset) {
         beats++;
