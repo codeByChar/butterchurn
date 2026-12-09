@@ -9,6 +9,7 @@
 </head>
 <body class="m-classic">
   <canvas id="canvas"></canvas>
+  <div id="tint"></div>
 
   <div id="startOverlay">
     <h2>Butterchurn</h2>
@@ -58,6 +59,7 @@
         </div>
         <div class="line small" style="margin-top:6px">
           <label class="seg"><input type="checkbox" id="favOnly"><span class="t" title="Only presets you loved (♥)">only ♥</span></label>
+          <span>colours <select id="colors" title="The colours follow the mood of the lyrics and the music, or pick one to keep"><option value="auto">by mood</option></select></span>
           <span>change <select id="cycleLen" title="How often to change">
             <option value="20">20 s</option>
             <option value="40" selected>40 s</option>

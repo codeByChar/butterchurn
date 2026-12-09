@@ -206,6 +206,22 @@ describe("the visualizer page", () => {
     expect(await page.$eval("#autoOut", (e) => e.textContent)).toContain("moon");
   });
 
+  test("the colours follow the mood of the lyrics, unless you pick one", async () => {
+    const mood = (text) => page.evaluate((t) => {
+      document.getElementById("lyrics").value = t;
+      window.__nature.analyse();
+      window.__nature.app.colors.update();
+      return window.__nature.app.colors.current();
+    }, text);
+    await page.select("#colors", "auto");
+    expect(await mood("I'm crying alone tonight, tears like rain, I miss you")).toBe("cool");
+    expect(await mood("dancing in the sun, so happy, we feel alive and free")).toBe("warm");
+    await page.select("#colors", "pastel");
+    expect(await mood("tears and rain, so sad")).toBe("pastel");
+    expect(await page.evaluate(() => localStorage.getItem("bc-colors"))).toBe("pastel");
+    await page.select("#colors", "auto");
+  });
+
   test("the nature scenes follow the music when picked", async () => {
     await page.evaluate(() => document.querySelector("input[name=mode][value=auto]").click());
     await page.waitForFunction(() => {
