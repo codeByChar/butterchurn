@@ -19,6 +19,7 @@ import TitleText from "./text/titleText";
 import BlendPattern from "./blendPattern";
 import Utils from "../utils";
 import Touch from "./touch";
+import FrameBlend from "./speed";
 
 export default class Renderer {
   constructor(gl, audio, opts) {
@@ -28,6 +29,7 @@ export default class Renderer {
     this.frameNum = 0;
     this.fps = 30;
     this.time = 0;
+    this.realTime = 0; // like time, but not slowed by speed (for blends)
     this.presetTime = 0;
     this.lastTime = performance.now();
     this.timeHist = [0];
@@ -129,6 +131,8 @@ export default class Renderer {
     this.outerBorder = new Border(gl, params);
     this.motionVectors = new MotionVectors(gl, params);
     this.touch = new Touch(gl);
+    this.speed = 1; // see speed.js
+    this.frameBlend = new FrameBlend(gl);
     this.titleText = new TitleText(gl, params);
     this.blendPattern = new BlendPattern(params);
     this.resampleShader = new ResampleShader(gl);
@@ -193,7 +197,7 @@ export default class Renderer {
   loadPreset(preset, blendTime) {
     this.blendPattern.createBlendPattern();
     this.blending = true;
-    this.blendStartTime = this.time;
+    this.blendStartTime = this.realTime;
     this.blendDuration = blendTime;
     this.blendProgress = 0;
 
@@ -394,11 +398,12 @@ export default class Renderer {
       this.lastTime = newTime;
     }
 
-    this.time += 1.0 / this.fps;
+    this.time += this.speed / this.fps;
+    this.realTime += 1.0 / this.fps;
 
     if (this.blending) {
       this.blendProgress =
-        (this.time - this.blendStartTime) / this.blendDuration;
+        (this.realTime - this.blendStartTime) / this.blendDuration;
       if (this.blendProgress > 1.0) {
         this.blending = false;
       }
@@ -828,6 +833,10 @@ export default class Renderer {
     this.touch.setTouches(touches);
   }
 
+  setSpeed(speed) {
+    this.speed = speed;
+  }
+
   setVideoTexture(name, video) {
     this.image.setVideo(name, video);
   }
@@ -1124,6 +1133,9 @@ export default class Renderer {
         this.titleText.renderTitle(progress, true, globalVars);
       }
     }
+
+    // Slow motion: keep only `speed` of this new frame, the rest of the previous one.
+    this.frameBlend.draw(this.prevTexture, this.speed);
 
     // Store variables in case we need to rerender
     this.globalVars = globalVars;

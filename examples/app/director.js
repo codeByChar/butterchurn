@@ -62,7 +62,7 @@ export function createDirector(app) {
     const { listen } = app.listening;
     const { lyricInfo, songStart } = app;
     const loved = app.stage.loved;
-    const energy = app.audioActive ? listen.energy : 0.5;
+    const energy = app.audioActive ? listen.motion : 0.5;
     const want = { loved, hidden: app.stage.hidden, recent, tags: {}, motion: energy, bright: 0.25 + 0.5 * listen.bright };
     const favs = [...loved].filter((n) => app.presetMeta[n]);
     if ($("favOnly").checked && favs.length) want.available = new Set(favs);
@@ -101,18 +101,24 @@ export function createDirector(app) {
     const cueKey = cue && line ? `${line.idx}:${cue}` : null;
     const cueHit = cueKey && cueKey !== lastCue && meta && !meta.t.includes(cue) && since() > 8000;
     // When the music changes character (quiet verse → loud chorus), follow it.
-    const misfit = meta && Math.abs(meta.m - want.motion) > 0.45;
+    const misfit = meta && Math.abs(meta.m - want.motion) > 0.4;
     if (!misfit) misfitSince = 0; else if (!misfitSince) misfitSince = now;
-    const musicTurn = misfit && now - misfitSince > 5000 && since() > 15000;
+    const musicTurn = misfit && now - misfitSince > 5000 && since() > 12000;
 
     if (!meta || cueHit) {
       if (cueKey) lastCue = cueKey;
-      classicSwitch(cueHit ? line : null); // a lyric cue switches right away
+      classicSwitch(cueHit ? line : null, blendTime(5)); // a lyric cue switches right away
     } else if (since() > cycleMs() || musicTurn) {
       misfitSince = 0;
-      atNextBar(() => classicSwitch(null, 2.5)); // otherwise on the first beat of a bar
+      atNextBar(() => classicSwitch(null, blendTime(2.5))); // otherwise on the first beat of a bar
     }
     $("autoOut").textContent = classicWhy;
+  }
+
+  // Calm music fades slowly from one picture to the next; driving music cuts quicker.
+  function blendTime(driving) {
+    const d = app.audioActive ? app.listening.listen.drive : 0.5;
+    return driving + (1 - d) * 6;
   }
 
   function classicSwitch(line, blend = BLEND) {
@@ -154,7 +160,8 @@ export function createDirector(app) {
     }
   }
   function onDrop() {
-    if (!app.visualizer || since() < 6000) return;
+    // A quick cut only suits driving music; in a calm song a louder passage isn't a drop.
+    if (!app.visualizer || since() < 6000 || app.listening.listen.drive < 0.5) return;
     queued = null;
     if (mode() === "classic" && app.presetMeta) classicSwitch(null, 0.7);
     else if (mode() === "video" && app.media.element && $("videoStyle").value === "auto") app.media.nextStyle(0.7);

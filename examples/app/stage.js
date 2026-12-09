@@ -58,6 +58,7 @@ export function createStage(app) {
       sense.update();
       const M = sense.frame();
       app.punch.onFrame(M);
+      app.visualizer.setSpeed(app.listening.speed());
       app.director.onBeatFrame();
       app.visualizer.render();
       requestAnimationFrame(loop);

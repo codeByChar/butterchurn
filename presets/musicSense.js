@@ -47,6 +47,7 @@ export function createMusicSense(audioContext) {
     bpm: 0, conf: 0, mood: 1, lead: 0.09,
     onGrid: false, // beats are predicted (on time), not just detected (late by the capture delay)
     nextBeatAt: 0, nextIsDown: false, // when you will hear the next beat (audio clock), and if it starts a bar
+    flux: 0, lowFlux: 0, // how strong the onsets are overall, and in the bass (kick drums)
   };
   let beats = 0, downs = 0, drops = 0; // counted between drawn frames
   let seenBeats = 0, seenDowns = 0, seenDrops = 0;
@@ -186,6 +187,7 @@ export function createMusicSense(audioContext) {
     const isLowOnset = lowF > Math.max(lowAvg * 1.8 + 0.03, 0.2 * lowPeak) && prevLow <= lowF && now - lastLowOnset > 0.15;
     prevLow = lowF;
     if (isLowOnset) lastLowOnset = now;
+    out.flux = fluxAvg; out.lowFlux = lowAvg;
 
     // Loudness of this part of the song compared with the loudest so far.
     let ss = 0;

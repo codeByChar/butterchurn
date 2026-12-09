@@ -800,6 +800,14 @@ export default class Visualizer {
     this.renderer.setTouches(touches);
   }
 
+  /**
+   * How fast every preset moves: 1 as made, 0.5 half as fast (slow motion), up to ~1.2.
+   * Slows both the frame-to-frame motion and the preset's clock. See src/rendering/speed.js.
+   */
+  setSpeed(speed) {
+    this.renderer.setSpeed(speed);
+  }
+
   // Use a playing <video> element (or an image or canvas) as a texture: presets read it
   // as `uniform sampler2D sampler_<name>;`
   setVideoTexture(name, video) {

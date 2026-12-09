@@ -151,6 +151,8 @@ export function pickPreset(meta, want, rand = Math.random) {
       if (tags[t]) { s += 2 * tags[t]; why.push(t); }
       else if (taste[t]) s += taste[t];
     }
+    // How much it moves should roughly fit the music (the page also slows presets down
+    // for calm music, so this only keeps the extremes apart).
     if (want.motion != null) s -= 1.6 * Math.abs(p.m - want.motion);
     if (want.bright != null) s -= 1.0 * Math.abs(p.b - want.bright);
     if (want.loved && want.loved.has(name)) s += 1.5;

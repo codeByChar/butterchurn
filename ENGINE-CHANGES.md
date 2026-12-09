@@ -1,7 +1,7 @@
 # Changes to the butterchurn engine
 
 This fork adds pages (Smudge, the visualizer page) on top of butterchurn. Almost all of
-that lives in `examples/` and `presets/`. The engine itself (`src/`) has only four
+that lives in `examples/` and `presets/`. The engine itself (`src/`) has only five
 additions, kept small and separate. Each one does nothing unless a page asks for it.
 
 Compared with upstream `jberg/butterchurn` (merge base `fbac2f6`):
@@ -9,7 +9,8 @@ Compared with upstream `jberg/butterchurn` (merge base `fbac2f6`):
 | File | What changed |
 | --- | --- |
 | `src/rendering/touch.js` | new: the touch liquid (all of the touch code) |
-| `src/rendering/renderer.js` | 4 small hooks that call into `touch.js` and the video textures |
+| `src/rendering/speed.js` | new: slow motion for any preset |
+| `src/rendering/renderer.js` | small hooks that call into `touch.js`, `speed.js` and the video textures |
 | `src/visualizer.js` | how the canvas is chosen, plus 3 public methods |
 | `src/image/imageTextures.js` | video and image textures |
 
@@ -82,6 +83,33 @@ textures. One call in `render()` (`this.image.updateVideos()`) does the uploadin
 no videos set, it returns straight away. A source that can't be uploaded (such as a
 video from another site without CORS) is dropped with a warning instead of breaking
 every frame.
+
+## 4. Slow motion
+
+`visualizer.setSpeed(speed)`: 1 as made (the default), 0.6 slower, up to ~1.1.
+
+Each MilkDrop frame is built from the previous one, so slowing a preset slows the
+whole chain. `speed.js` keeps only `speed` of each new frame and the rest of the
+previous one. That pass runs after everything is drawn into the frame, so the
+brightness stays about the same. The renderer also runs the preset's clock (`time`) at
+`speed`. Preset blends use a separate real-time clock (`realTime`), so they last as
+long as asked.
+
+The renderer calls it in 3 places:
+
+- **`calcTimeAndFPS`**: `time += speed / fps`, plus `realTime += 1 / fps` for the
+  blends.
+- **The end of `render()`, before `renderToScreen`**: `frameBlend.draw(prevTexture, speed)`.
+- **`loadPreset`**: the blend starts on `realTime`.
+
+**Cost when unused:** at speed 1 the blend pass returns straight away, and `time`
+advances exactly as before.
+
+**Limit:** presets are feedback systems. Below about 0.6, some of them settle into a
+different look (darker, or washed out). The visualizer page therefore uses 0.6 for
+calm music and about 1 for driving music (`examples/app/listening.js`). It was measured
+on 10 presets: at 0.65, the change from frame to frame halves and the median brightness
+stays the same.
 
 ## Keeping it this way
 

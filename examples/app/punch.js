@@ -44,12 +44,15 @@ export function createPunch(app) {
     if (!attached) { app.visualizer.connectAudio(node); attached = true; }
     if (M.drop) thump(1.6);
     // Only predicted beats: a detected one is already as late as the sound itself.
-    if (!M.onGrid || !M.nextBeatAt) return;
+    // And only in driving music: a calm song shouldn't be pushed around.
+    const { drive } = app.listening.listen;
+    if (!M.onGrid || !M.nextBeatAt || drive < 0.35) return;
     const at = M.nextBeatAt - REACT;
     // Plan each beat once, shortly before it is due (frames come every ~16–40 ms).
     if (at - ac.currentTime < 0.12 && Math.abs(M.nextBeatAt - planned) > 0.15) {
       planned = M.nextBeatAt;
-      thump((M.nextIsDown ? 1.15 : 1) * (0.55 + 0.6 * M.energy), at);
+      // The more driving the music and the louder this part, the harder the kick.
+      thump((M.nextIsDown ? 1.15 : 1) * (0.2 + 1.1 * drive) * (0.5 + 0.6 * M.energy), at);
     }
   }
 
