@@ -88,7 +88,7 @@
   <script>
     // If anything breaks while loading, say so instead of staying black.
     // If anything breaks while loading or starting, say so on the start screen.
-    const BUILD = "v14";
+    const BUILD = "v15";
     window.addEventListener("DOMContentLoaded", () => { document.getElementById("ver").textContent = BUILD; });
     function report(msg) {
       if (window.__playing) return;
@@ -133,8 +133,10 @@
     const canvas = $("canvas");
 
     // ---- Presets: the classic ones that smear nicely, plus the nature scenes ----------
+    // ?own: only the scenes made here (a test for an app without other people's presets).
+    const ownOnly = new URLSearchParams(location.search).has("own");
     const pack = {};
-    for (const g of ["butterchurnPresets", "butterchurnPresetsExtra", "butterchurnPresetsExtra2", "butterchurnPresetsMD1"]) {
+    if (!ownOnly) for (const g of ["butterchurnPresets", "butterchurnPresetsExtra", "butterchurnPresetsExtra2", "butterchurnPresetsMD1"]) {
       const lib = window[g];
       if (lib && lib.getPresets) Object.assign(pack, lib.getPresets());
     }
@@ -223,7 +225,8 @@
         return show(names[Math.floor(Math.random() * names.length)], blend);
       }
       show.fails = 0;
-      recent.push(name); if (recent.length > 30) recent.shift();
+      recent.push(name);
+      while (recent.length > Math.min(30, names.length - 2)) recent.shift(); // few visuals: still vary
       if (locked) { locked = name; localStorage.setItem("smudge-lock", name); }
       $("love").classList.toggle("on", loved.has(name));
       $("name").textContent = name;
